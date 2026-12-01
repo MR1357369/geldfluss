@@ -104,6 +104,7 @@ table.results td{padding:7px 4px;vertical-align:top}
 .rc{background:#fdf3d8;border-left:4px solid var(--accent);border-radius:8px;padding:8px 10px;font-size:13.5px;margin:8px 0}
 ul.rep{margin:4px 0 8px;padding-left:18px;font-size:14px} ul.rep li{margin:4px 0}
 .facts + .facts{margin-top:6px}
+.rxbox{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;background:#fbf8f1}
 .copy{text-align:center;font-size:12px;color:var(--muted);margin:12px 0 0}
 .wdchk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-top:10px;cursor:pointer}
 .wdchk input{width:18px;height:18px;min-height:0;margin-top:2px;flex:none}
@@ -291,7 +292,7 @@ function expertize(c){
   const y0 = c.cat==="gewerbe" ? pick([0.07,0.08,0.09,0.1]) : c.cat==="haus" ? pick([0.06,0.065,0.07,0.075,0.08,0.085]) : pick([0.055,0.06,0.065,0.07,0.075,0.08]);
   // Schnäppchen: Zwangsversteigerung / Sanierungsfall unter Marktwert
   if((c.cat==="wohnung"||c.cat==="haus") && Math.random()<0.35){
-    y2 = pick([0.09,0.1,0.11]);
+    y2 = pick([0.09,0.1,0.11]); c.valF = 1.2;   // Marktwert liegt ~20 % über dem Kaufpreis
     c.title = "Zwangsversteigerung: " + c.title.replace(" zu verkaufen","");
     c.text = "Unter Marktwert ersteigert – solche Schnäppchen sind selten und oft mit Sanierungsstau verbunden. Hier entsteht die Rendite beim Einkauf.";
   }
@@ -334,15 +335,27 @@ function marketCard(){
   }
   return XP() ? exMarket() : marketBase();
 }
+// Kaufangebot zum aktuellen Marktwert (Realismus 2.0: Immobilienpreise schwanken)
+function propOffer(cat, title, who){
+  const f = pick([0.92,0.96,1,1.04,1.08,1.12]), d = Math.round((f-1)*100);
+  return {kind:"offer", cat, title, text:`${who} bietet ${d===0?"genau den":d>0?`${d} % über dem`:`${-d} % unter dem`} aktuellen Marktwert. Beim Verkauf fallen Maklerkosten an – und Spekulationssteuer, wenn du keine 10 Jahre gehalten hast.`,
+    offer:a=>Math.round(assetValue(a)*f/1000)*1000};
+}
 function exMarket(){
   const r = Math.random();
+  if(RX("debt")){
+    if(r<0.22) return propOffer("wohnung", "Käufer sucht Eigentumswohnung", "Eine Familie");
+    if(r<0.36) return propOffer("haus", "Investor kauft Mehrfamilienhäuser", "Ein Investor");
+    if(r>=0.44 && r<0.52) return propOffer("gewerbe", "Fonds kauft Gewerbeobjekte", "Ein Immobilienfonds");
+    if(r>=0.52 && r<0.57) return propOffer("garage", "Nachbar will Garagen kaufen", "Ein Nachbar");
+  }
   if(r<0.22){ const f = pick([0.9,1,1.1,1.2,1.3,1.4]); return {kind:"offer", cat:"wohnung", title:"Käufer sucht Eigentumswohnung", text:`Eine Familie bietet das ${String(f).replace(".",",")}-fache des damaligen Kaufpreises für eine Eigentumswohnung.`, offer:a=>Math.round(a.price*f/1000)*1000}; }
   if(r<0.36){ const f = pick([0.95,1.05,1.15,1.25,1.35]); return {kind:"offer", cat:"haus", title:"Investor kauft Mehrfamilienhäuser", text:`Angebot: das ${String(f).replace(".",",")}-fache des damaligen Kaufpreises.`, offer:a=>Math.round(a.price*f/1000)*1000}; }
   if(r<0.44){ const f = pick([1.5,2,2.5,3]); return {kind:"offer", cat:"klein", title:"Übernahmeangebot für Kleinunternehmen", text:`Ein Konkurrent zahlt das ${String(f).replace(".",",")}-fache des Kaufpreises.`, offer:a=>Math.round(a.price*f)}; }
   if(r<0.52){ const f = pick([1,1.15,1.3,1.5]); return {kind:"offer", cat:"gewerbe", title:"Fonds kauft Gewerbeobjekte", text:`Angebot: das ${String(f).replace(".",",")}-fache des Kaufpreises.`, offer:a=>Math.round(a.price*f/1000)*1000}; }
   if(r<0.57){ const f = pick([1,1.2,1.4]); return {kind:"offer", cat:"garage", title:"Nachbar will Garagen kaufen", text:`Angebot: das ${String(f).replace(".",",")}-fache des Kaufpreises.`, offer:a=>Math.round(a.price*f/500)*500}; }
   // Zinsänderungen: zufällig, aber mit leichtem Zug zurück zur Mitte (~3,5 %)
-  if(r<0.73){ const up = Math.random() < (S.rate<0.035 ? 0.65 : S.rate>0.045 ? 0.35 : 0.5);
+  if(r<0.73){ const up = Math.random() < (RX("cycle") ? CY[cyc().ph].up : S.rate<0.035 ? 0.65 : S.rate>0.045 ? 0.35 : 0.5);
     return up ? {kind:"event", title:"Zinswende: Zinsen steigen", text:"Die Notenbank erhöht die Leitzinsen. Der Marktzins für neue Darlehen und Anschlussfinanzierungen steigt um 0,75 Prozentpunkte.", ev:"zins", d:0.0075}
               : {kind:"event", title:"Zinssenkung", text:"Die Konjunktur schwächelt, die Zinsen sinken um 0,75 Prozentpunkte. Gut für alle, deren Zinsbindung bald ausläuft.", ev:"zins", d:-0.0075}; }
   if(r<0.77){ const t = pick(TICKERS); return {kind:"event", title:`Gewinnwarnung: ${t.n}`, text:`${t.n} (${t.t}) senkt die Prognose. Wer die Aktie hält, behält sie – aber der Markt ist nervös. Kursschwankungen gehören dazu.`, ev:"none"}; }
@@ -355,6 +368,9 @@ function exMarket(){
 function exPayday(p){
   const msgs = [];
   p.reserve = (p.reserve||0) + exExtras(p).res;
+  if(RX("debt")) debtPayday(p, msgs);
+  if(RX("life")) lifePayday(p, msgs);
+  const cy = RX("cycle") ? CY[cyc().ph] : {vac:1, fail:1};
   for(const a of [...p.assets]){
     if(isProp(a)){
       if(a.mortgage>0 && a.fixedUntil && S.round>=a.fixedUntil){
@@ -362,7 +378,7 @@ function exPayday(p){
         a.cf -= d; a.rate = S.rate; a.fixedUntil = S.round + EX.shortBind;
         msgs.push(`🏦 Zinsbindung für ${a.name} ausgelaufen: Anschlusszins ${pct(S.rate)} statt ${pct(old)} → Cashflow ${d>0?"−":"+"}${eur(Math.abs(d))}/Monat.`);
       }
-      if(Math.random()<EX.vacancy){
+      if(Math.random()<EX.vacancy*cy.vac){
         const u = a.units||1, lost = Math.round((a.rent||Math.max(100,a.cf))/u*Math.max(1,Math.ceil(u/4)));
         if(p.insured) msgs.push(`🏚️ Leerstand in ${a.name}: ${eur(lost)} Mietausfall – übernimmt die Versicherung.`);
         else { pay(p,lost,"Leerstand"); msgs.push(`🏚️ Leerstand in ${a.name}: ${eur(lost)} Mietausfall.`); }
@@ -377,11 +393,11 @@ function exPayday(p){
         msgs.push(t+".");
       }
     }
-    if(a.cat==="klein" && p.assets.includes(a) && Math.random()<EX.failKlein){
+    if(a.cat==="klein" && p.assets.includes(a) && Math.random()<EX.failKlein*cy.fail){
       p.assets = p.assets.filter(x=>x!==a);
       msgs.push(`💥 ${a.name} ist gescheitert – Totalverlust von ${eur(a.price)}.`);
     }
-    if(a.cat==="gewerbe" && p.assets.includes(a) && Math.random()<EX.failGewerbe){
+    if(a.cat==="gewerbe" && p.assets.includes(a) && Math.random()<EX.failGewerbe*cy.fail){
       p.assets = p.assets.filter(x=>x!==a);
       const rest = Math.round(a.price*0.6) - a.mortgage;   // Zwangsverkauf zu 60 %
       if(rest>=0) p.cash += rest; else p.loan += Math.ceil(-rest/1000)*1000;
@@ -397,14 +413,162 @@ function withReport(p, next){
   modal({title:"Zahltag-Bericht", icon:"📋", color:"#2e7d32", body: takeReport() + `<div class="rc">💡 <b>Realitäts-Check:</b> Leerstand, Reparaturen und auslaufende Zinsbindungen gehören zum Alltag von Vermietern. Rücklage, Versicherung und eine kluge Zinsbindung federn das ab.</div>`, buttons:[{t:"Weiter", fn:next}]});
 }
 function inflation(){
+  // Mit Konjunkturzyklus: Inflation je nach Phase (Boom hoch, Rezession niedrig)
+  const inf = RX("cycle") ? CY[cyc().ph].infl : 0.025, sal = Math.max(0.005, inf-0.005), rent = Math.max(0.005, inf-0.005);
+  const P_ = v => (v*100).toFixed(1).replace(".",",").replace(",0","")+" %";
   S.players.forEach(p=>{ if(p.bankrupt||p.fast) return;
-    p.infl = (p.infl||1)*1.025; p.salF = (p.salF||1)*1.02;
-    p.assets.forEach(a=>{ if(a.rent){ const d = Math.round(a.rent*0.02); a.rent += d; a.cf += d; } });
+    p.infl = (p.infl||1)*(1+inf); p.salF = (p.salF||1)*(1+sal);
+    p.assets.forEach(a=>{ if(a.rent){ const d = Math.round(a.rent*rent); a.rent += d; a.cf += d; } });
   });
-  log("📉 Inflation: Lebenshaltung +2,5 %, Gehälter +2 %, Mieten +2 %.");
+  log(`📉 Inflation: Lebenshaltung +${P_(inf)}, Gehälter +${P_(sal)}, Mieten +${P_(rent)}.`);
   if(S.players.some(p=>!p.ai && !p.fast && !p.free && !p.bankrupt)) queueModal({title:"Inflation", icon:"📉", color:"#455a64",
-    body:`<p>Ein Jahr ist vergangen. Die Preise steigen:</p><div class="facts"><span>Lebenshaltung, Kinder, Miete</span><span class="neg">+2,5 %</span><span>Gehalt</span><span>+2 %</span><span>Mieteinnahmen deiner Immobilien</span><span class="pos">+2 %</span></div><div class="rc">💡 <b>Realitäts-Check:</b> Bargeld verliert durch Inflation an Kaufkraft und Gehälter ziehen oft langsamer nach. Sachwerte mit steigenden Mieten gleichen das teilweise aus.</div>`,
+    body:`<p>Ein Jahr ist vergangen. Die Preise steigen:</p><div class="facts"><span>Lebenshaltung, Kinder, Miete</span><span class="neg">+${P_(inf)}</span><span>Gehalt</span><span>+${P_(sal)}</span><span>Mieteinnahmen deiner Immobilien</span><span class="pos">+${P_(rent)}</span></div><div class="rc">💡 <b>Realitäts-Check:</b> Bargeld verliert durch Inflation an Kaufkraft und Gehälter ziehen oft langsamer nach. Sachwerte mit steigenden Mieten gleichen das teilweise aus.${RX("cycle")?` Die Inflation hängt von der Konjunktur ab – im Boom ist sie hoch, in der Rezession niedrig.`:""}</div>`,
     buttons:[{t:"Verstanden"}]});
+}
+
+// ================= Realismus 2.0 (zuschaltbare Experten-Erweiterungen) =================
+const RX = k => XP() && !!(S.rx && S.rx[k]);
+const RXC = {
+  tilg:0.02,            // anfängliche Tilgung 2 % p.a.
+  sellCost:0.0357,      // Maklerprovision (Verkäuferanteil)
+  specRounds:200,       // Spekulationsfrist 10 Jahre ≈ 200 Runden
+  kindergeld:255, buPrem:0.012, buRisk:1/2000, sickRisk:1/200, promo:0.25,
+  dsr:0.45,             // maximale Belastungsquote der Bank
+};
+const START_AGE = [22,23,22,24,27,28,27,31];
+
+// --- Baustein 1: Tilgung, Marktwerte, Nettovermögen ---
+const hpi = () => (S.hpi ?? (S.hpi = 1));
+const assetValue = a => (a.cat==="anleihe"||a.cat==="klein") ? a.price : Math.round(a.price*(a.valF||1)*hpi()/(a.hpi0||1)/500)*500;
+const tilgOf = a => (a.mortgage>0 && a.tilg) ? Math.min(a.mortgage, a.tilg) : 0;
+const tilgSum = p => RX("debt") && !p.fast ? p.assets.reduce((s,a)=>s+tilgOf(a),0) : 0;
+const goalExp = p => expenses(p) - tilgSum(p);      // Tilgung ist Vermögensaufbau, kein Konsum
+const homeValue = p => p.home ? Math.round(p.home.v0*hpi()/(p.home.h0||1)/1000)*1000 : 0;
+function netWorth(p){
+  let a = p.cash + (p.reserve||0) + etfValue(p) + Object.values(p.stocks).reduce((s,x)=>s+x.cost,0) + homeValue(p);
+  p.assets.forEach(x=>{ a += assetValue(x) - x.mortgage; });
+  const d = p.loan + ["wohnen","auto","karte","studium"].reduce((s,k)=>s+p.debts[k].debt,0);
+  return Math.round(a - d);
+}
+// Verkaufserlös: Makler + Spekulationssteuer (Haltedauer < 10 Jahre)
+function saleNet(q, a, o){
+  if(!RX("debt") || !isProp(a)) return {net:o - a.mortgage, cost:0, tax:0};
+  const cost = Math.round(o*RXC.sellCost), held = S.round - (a.buyRound||0);
+  const gain = o - cost - a.price - (a.nk||0);
+  const tax = held < RXC.specRounds && gain>0 ? Math.round(gain*taxRate(q)) : 0;
+  return {net:o - a.mortgage - cost - tax, cost, tax};
+}
+function debtPayday(p, msgs){
+  p.assets.forEach(a=>{ const t = tilgOf(a); if(t<=0) return;
+    a.mortgage -= t; a.cfFrac = (a.cfFrac||0) + t*(a.rate ?? S.rate)/12;   // gesparte Zinsen erhöhen den Cashflow
+    const w = Math.floor(a.cfFrac); if(w>0){ a.cf += w; a.cfFrac -= w; }
+    if(a.mortgage<=0){ a.mortgage = 0; a.tilg = 0; msgs.push(`🎉 ${a.name} ist schuldenfrei – die Zinsen fallen komplett weg!`); }
+  });
+}
+function vermoegenSection(p){
+  if(!RX("debt")) return "";
+  const rows = [["Bargeld", p.cash], ["Rücklagenkonto", p.reserve||0], ["ETF-Depot", etfValue(p)],
+    ["Aktien (Einstand)", Object.values(p.stocks).reduce((s,x)=>s+x.cost,0)],
+    ...(p.home ? [["Eigenheim (Marktwert)", homeValue(p)]] : []),
+    ...p.assets.map(a=>[`${a.name} (Marktwert)`, assetValue(a)])].filter(r=>r[1]);
+  const debts = [...p.assets.filter(a=>a.mortgage>0).map(a=>[`Darlehen ${a.name}`, a.mortgage]),
+    ...(p.loan?[["Bankkredit", p.loan]]:[]),
+    ...["wohnen","auto","karte","studium"].filter(k=>p.debts[k].debt>0).map(k=>[{wohnen:"Hypothek Eigenheim",auto:"Autokredit",karte:"Kreditkarte",studium:"Studienkredit"}[k], p.debts[k].debt])];
+  const nw = netWorth(p), h = (p.hist||[]).map(x=>x.nw).filter(x=>x!=null);
+  return `<h3>🏦 Vermögensbilanz</h3>
+    <div class="big"><div class="kpi"><small>Nettovermögen</small><b class="${nw>=0?"pos":"neg"}">${eur(nw)}</b></div>
+    <div class="kpi"><small>Immobilienpreise</small><b>${hpi()>=1?"+":""}${pctN(hpi()-1)}</b></div></div>
+    ${h.length>=2?spark(h):""}
+    <details><summary>Aktiva &amp; Passiva</summary><table>${rows.map(r=>`<tr><td>${r[0]}</td><td class="r pos">${eur(r[1])}</td></tr>`).join("")}
+    ${debts.map(r=>`<tr><td>${r[0]}</td><td class="r neg">−${eur(r[1])}</td></tr>`).join("")}
+    <tr class="tot"><td>Nettovermögen</td><td class="r">${eur(nw)}</td></tr></table></details>`;
+}
+
+// --- Baustein 2: Lebenszeit, Karriere, Arbeitslosigkeit, Kindergeld, Berufsunfähigkeit ---
+const age = p => START_AGE[p.prof] + Math.floor((p.months||0)/12);
+const buPremium = p => (RX("life") && p.buIns && !p.bu) ? Math.round(PROFS[p.prof].salary*(p.salF||1)*RXC.buPrem/5)*5 : 0;
+const kindergeld = p => RX("life") ? p.children*RXC.kindergeld : 0;
+const eduCost = p => Math.round(PROFS[p.prof].salary*(p.salF||1)*2/500)*500;
+function lifePayday(p, msgs){
+  p.months = (p.months||0) + 1;
+  if(p.unemp>0){ p.unemp--; if(!p.unemp) msgs.push(`💼 Neuer Job gefunden – das volle Gehalt fließt wieder.`); }
+  if(p.sick>0){ p.sick--; if(!p.sick) msgs.push(`💪 Wieder gesund – das volle Gehalt fließt wieder.`); }
+  if(!p.bu && !p.unemp && !p.sick && Math.random()<RXC.sickRisk){ p.sick = 3; msgs.push(`🤒 Längere Krankheit: Für 3 Monate gibt es nur Krankengeld (70 % vom Gehalt).`); }
+  if(!p.bu && Math.random()<RXC.buRisk){ p.bu = true;
+    msgs.push(p.buIns ? `🦽 Berufsunfähigkeit! Deine BU-Versicherung zahlt dir dauerhaft 70 % deines Gehalts – gut, dass du vorgesorgt hast.`
+                      : `🦽 Berufsunfähigkeit! Ohne BU-Versicherung bleibt nur die gesetzliche Erwerbsminderungsrente (ca. 25 % vom Gehalt).`); }
+  if(RX("cycle") && !p.bu && !p.unemp && Math.random()<CY[cyc().ph].job){ p.unemp = rnd(3,6); msgs.push(`📦 Betriebsbedingte Kündigung (${CY[cyc().ph].n}): ${p.unemp} Monate Arbeitslosengeld (60 %).`); }
+  if(p.months%12===0 && !p.bu){
+    if(Math.random()<RXC.promo){ const f = pick([1.06,1.08,1.1]); p.salF = (p.salF||1)*f; msgs.push(`📈 Beförderung zum ${age(p)}. Geburtstag: Gehalt +${Math.round((f-1)*100)} %!`); }
+    else msgs.push(`🎂 Du wirst ${age(p)}.`);
+  }
+  if(age(p)>=67 && !p.free){ p.free = true; p.retired = true; p.how = "Rente mit 67 – Ausbruch nicht geschafft"; msgs.push(`👴 Mit 67 geht es in Rente – der Ausbruch aus dem Hamsterrad hat nicht geklappt.`); }
+}
+function startEdu(){
+  const p = P(), c = eduCost(p); if(p.cash < c || (p.edu||0)>=2) return;
+  modal({title:"Weiterbildung", icon:"🎓", color:"#1565c0",
+    body:`<p>Eine berufliche Weiterbildung (z. B. Meister, Fachwirt, Zusatzqualifikation) kostet <b>${eur(c)}</b> und eine Runde Pause – danach steigt dein Gehalt dauerhaft um <b>12 %</b>.</p>
+      ${coachBox(`+12 % auf ${eur(base(p).salary)} sind ${eur(Math.round(base(p).salary*0.12))} mehr pro Monat – die Investition hat sich nach rund ${Math.ceil(c/(base(p).salary*0.12*0.6))} Zahltagen (nach Steuern) bezahlt gemacht. In sich selbst zu investieren ist oft die beste Rendite.`)}`,
+    buttons:[{t:"Abbrechen", cls:"sec"},{t:`Weiterbildung (${eur(c)})`, cls:"gold", fn:()=>{ doEdu(p); render(); }}]});
+}
+function doEdu(p){ const c = eduCost(p); p.cash -= c; p.salF = (p.salF||1)*1.12; p.edu = (p.edu||0)+1; p.skip = Math.max(p.skip,1); log(`🎓 ${nm(p)} macht eine Weiterbildung für ${eur(c)}: Gehalt +12 %.`); }
+function toggleBU(){ const p = P(); p.buIns = !p.buIns; log(p.buIns ? `🛡️ ${nm(p)} schließt eine Berufsunfähigkeitsversicherung ab.` : `🛡️ ${nm(p)} kündigt die BU-Versicherung.`); checkAll(); render(); }
+function lifeSection(p, isCur){
+  if(!RX("life")) return "";
+  const st_ = p.bu ? `🦽 berufsunfähig (${p.buIns?"BU-Rente 70 %":"Erwerbsminderungsrente 25 %"})` : p.unemp ? `📦 arbeitslos, noch ${p.unemp} Monate ALG (60 %)` : p.sick ? `🤒 krank, noch ${p.sick} Monate Krankengeld (70 %)` : "💼 berufstätig";
+  return `<h3>🧑 Leben &amp; Karriere</h3>
+    <table><tr><td>Alter</td><td class="r"><b>${age(p)} Jahre</b> <span class="hint">(${Math.floor((p.months||0)/12)} J. ${(p.months||0)%12} M. gespielt)</span></td></tr>
+    <tr><td>Status</td><td class="r">${st_}</td></tr>
+    <tr><td>Weiterbildungen</td><td class="r">${p.edu||0} / 2</td></tr>
+    <tr><td>BU-Versicherung<br><span class="hint">sichert 70 % des Gehalts bei Berufsunfähigkeit</span></td><td class="r">${p.buIns?`✅ ${eur(buPremium(p))}/M`:"—"}</td></tr></table>
+    ${isCur?`<div class="row" style="margin-top:8px">
+      <button class="sm" ${p.cash<eduCost(p)||(p.edu||0)>=2||p.bu?"disabled":""} onclick="startEdu()">🎓 Weiterbildung (${eur(eduCost(p))})</button>
+      ${p.bu?"":`<button class="sm ${p.buIns?"sec":""}" onclick="toggleBU()">${p.buIns?"BU kündigen":"BU abschließen"}</button>`}</div>`:""}`;
+}
+
+// --- Baustein 3: Bank mit Haushaltsrechnung ---
+function bankCalc(p, extraSvc=0, extraInc=0){
+  const b = base(p);
+  const inc = b.salary - b.tax + kindergeld(p) + 0.75*p.assets.reduce((s,a)=>s+(a.rent||Math.max(0,a.cf)),0) + extraInc;
+  const svc = p.debts.auto.pay + p.debts.karte.pay + p.debts.studium.pay + (p.debts.wohnen.debt>0?p.debts.wohnen.pay:0) + loanPay(p)
+    + p.assets.reduce((s,a)=>s+(a.mortgage>0 ? Math.round(a.mortgage*(a.rate??S.rate)/12) + tilgOf(a) : 0),0) + extraSvc;
+  return {inc:Math.round(inc), svc:Math.round(svc), q:svc/Math.max(1,inc)};
+}
+function bankDeal(p, c, long, needLoan=0){
+  const mort = c.price - c.down, rate = S.rate + (long?EX.longExtra:0);
+  const svc = Math.round(mort*rate/12) + (RX("debt") ? Math.round(mort*RXC.tilg/12) : 0) + Math.round(needLoan/100);
+  return bankCalc(p, svc, 0.75*(c.rent||0));
+}
+function bankBox(p, c){
+  if(!RX("bank")) return "";
+  const k = bankDeal(p, c, true), ok = k.q <= RXC.dsr;
+  return `<div class="coach ${ok?"good":"bad"}">🏦 <b>Haushaltsrechnung der Bank:</b> anrechenbares Einkommen ${eur(k.inc)}, Kreditraten nach Kauf ${eur(k.svc)} → Belastungsquote <b>${Math.round(k.q*100)} %</b> (max. ${Math.round(RXC.dsr*100)} %). ${ok?"✅ Finanzierung genehmigt.":"❌ Die Bank lehnt die Finanzierung ab – erst Schulden abbauen oder Einkommen steigern."}</div>`;
+}
+
+// --- Baustein 4: Konjunkturzyklus ---
+const CY = [
+  {n:"Aufschwung", i:"🌤️", etf:0.009,  hpi:0.0025, up:0.55, infl:0.025, job:0.003, vac:1,   fail:1,   len:[30,50], rate:0,
+   txt:"Die Wirtschaft wächst, Unternehmen stellen ein, Börsen steigen.", tip:"Gute Zeit zum Investieren – aber nicht übermütig werden."},
+  {n:"Boom", i:"☀️", etf:0.006, hpi:0.004, up:0.7, infl:0.035, job:0.002, vac:0.7, fail:0.8, len:[20,40], rate:0.005,
+   txt:"Hochkonjunktur: Preise und Mieten steigen kräftig, die Notenbank erhöht die Zinsen gegen die Inflation.", tip:"Preise sind hoch – teuer einkaufen ist riskant. Lange Zinsbindung sichert gegen weiter steigende Zinsen."},
+  {n:"Abschwung", i:"🌥️", etf:-0.001, hpi:0.0005, up:0.4, infl:0.025, job:0.006, vac:1.2, fail:1.3, len:[15,30], rate:-0.0025,
+   txt:"Die Wirtschaft kühlt ab, Aufträge gehen zurück, erste Firmen bauen Stellen ab.", tip:"Polster aufbauen: Jobs werden unsicherer, Leerstand nimmt zu."},
+  {n:"Rezession", i:"⛈️", etf:-0.006, hpi:-0.003, up:0.25, infl:0.01, job:0.012, vac:1.6, fail:2, len:[15,30], rate:-0.0075,
+   txt:"Die Wirtschaft schrumpft: Börsen fallen, Immobilienpreise geben nach, Kündigungen nehmen zu. Die Notenbank senkt die Zinsen.", tip:"Wer jetzt Geld und einen sicheren Job hat, findet die besten Schnäppchen. Nicht panisch verkaufen."},
+];
+const cyc = () => S.cyc || (S.cyc = {ph:0, left:rnd(30,50)});
+function cycleTick(){
+  const c = cyc(); if(--c.left > 0) return;
+  c.ph = (c.ph+1)%4; const k = CY[c.ph]; c.left = rnd(k.len[0], k.len[1]);
+  const old = S.rate; S.rate = Math.min(EX.rateMax, Math.max(EX.rateMin, Math.round((S.rate+k.rate)*10000)/10000));
+  log(`${k.i} Konjunktur: ${k.n} beginnt.${S.rate!==old?` Marktzins jetzt ${pct(S.rate)}.`:""}`);
+  if(S.players.some(p=>!p.ai && !p.free && !p.bankrupt)) queueModal({title:`Konjunktur: ${k.n}`, icon:k.i, color:"#455a64",
+    body:`<p>${k.txt}</p><div class="facts"><span>Börse (ETF)</span><span>${k.etf>0.003?"steigt":k.etf>0?"leicht steigend":"fällt"}</span><span>Immobilienpreise</span><span>${k.hpi>0.002?"steigen":k.hpi>=0?"stagnieren":"fallen"}</span><span>Jobrisiko</span><span>${k.job>=0.01?"hoch":k.job>=0.005?"erhöht":"gering"}</span><span>Marktzins</span><span>${pct(S.rate)}${S.rate!==old?` (vorher ${pct(old)})`:""}</span></div>${coachBox(k.tip)}`,
+    buttons:[{t:"Verstanden"}]});
+}
+function roundTick(){
+  if(RX("cycle")) cycleTick();
+  if(RX("debt")){ const d = RX("cycle") ? CY[cyc().ph].hpi : 0.0015; S.hpi = Math.max(0.4, hpi()*(1 + d + 0.004*gauss())); }
 }
 
 function ringPos(i){ // 7x7 Rand
@@ -509,13 +673,15 @@ function newPlayer(name, pi, color, dream, ai){
   const p = PROFS[pi];
   return {name, prof:pi, color, dream, ai, cash:p.savings, children:0, loan:0, pos:0, skip:0, charity:0, free:false, bankrupt:false, fast:null,
     debts:{wohnen:{pay:p.wohnen[0],debt:p.wohnen[1]}, auto:{pay:p.auto[0],debt:p.auto[1]}, karte:{pay:p.karte[0],debt:p.karte[1]}, studium:{pay:p.studium[0],debt:p.studium[1]}},
-    assets:[], stocks:{}, reserve:0, insured:false, infl:1, salF:1, hist:[], st:null};
+    assets:[], stocks:{}, reserve:0, insured:false, infl:1, salF:1, hist:[], st:null,
+    months:0, unemp:0, sick:0, bu:false, buIns:false, edu:0,
+    home: p.wohnen[1]>0 ? {v0:Math.round(p.wohnen[1]*1.25/1000)*1000, h0:1} : null};   // Eigenheim ≈ 80 % finanziert
 }
 // Statistik für Rückblick (auch für alte Spielstände nachrüsten)
 function st(p){ return p.st || (p.st = {konsum:0, interest:0, charity:0, stockGain:0, buys:[], sells:[]}); }
 function recordHist(){
   S.players.forEach(p=>{ if(p.bankrupt) return; p.hist = p.hist||[];
-    if(!p.fast) p.hist.push({r:S.round, pas:passive(p), exp:expenses(p)*S.goal, cash:p.cash});
+    if(!p.fast) p.hist.push({r:S.round, pas:passive(p), exp:goalExp(p)*S.goal, cash:p.cash, nw:RX("debt")?netWorth(p):null});
     if(p.hist.length>400) p.hist = p.hist.filter((h,i)=>i%2===0);
   });
 }
@@ -580,14 +746,17 @@ function coachNext(p){
   if(bd && bd.k!=="wohnen" && p.cash >= bd.debt + buffer) t = `Tilge die <b>${bd.n}</b> (${eur(bd.debt)}): spart ${eur(bd.pay)} pro Monat – das sind ${pctN(bd.y)} „Rendite“ pro Jahr, garantiert.`;
   else if(p.loan>=1000 && p.cash >= 1000 + buffer*2) t = `Zahle Bankkredit zurück: Jeder Tausender spart 10 € pro Monat (12 % p.a.).`;
   else if(XP() && !p.insured && p.assets.filter(isProp).length>=2) t = `Du hast mehrere Immobilien – eine <b>Versicherung</b> schützt vor Leerstand und Großschäden.`;
+  else if(RX("life") && !p.buIns && !p.bu) t = `Sichere deine Arbeitskraft ab: Eine <b>BU-Versicherung</b> (${eur(Math.round(base(p).salary*RXC.buPrem))}/Monat) zahlt 70 % deines Gehalts, falls du berufsunfähig wirst – ohne sie bleibt nur ein Bruchteil.`;
+  else if(RX("life") && (p.edu||0)<2 && !p.bu && p.cash >= eduCost(p) + 3000 && p.edu<1) t = `Eine <b>Weiterbildung</b> (${eur(eduCost(p))}) bringt dauerhaft +12 % Gehalt – das ist oft die beste Investition überhaupt.`;
   else if(cashflow(p)<0) t = `⚠️ Dein Cashflow ist <b>negativ</b>. Verkaufe Verlustbringer oder tilge Schulden, sonst droht die Insolvenz.`;
   else if(p.cash < buffer) t = `Baue erst ein kleines <b>Polster</b> auf – sonst zwingen dich Konsum-Felder in teure Kredite.`;
   else if(bd && bd.k!=="wohnen") t = `Spare auf die Tilgung der <b>${bd.n}</b> (noch ${eur(bd.debt - p.cash)}) oder nutze ein Geschäft mit mehr als ${pctN(bd.y)} Rendite.`;
   else if(!etfOf(p).rate && !etfOf(p).withdraw && cashflow(p) > 500) t = `Ein kleiner <b>ETF-Sparplan</b> (z. B. 100–250 € pro Zahltag) baut nebenbei verlässlich Vermögen auf – langsam, aber breit gestreut. Für große Geschäfte solltest du trotzdem Bargeld behalten.`;
-  else if(etfValue(p)>0 && !etfOf(p).withdraw && passive(p) + Math.round(etfValue(p)*ETF.wdRate/12) >= expenses(p)*S.goal) t = `Mit dem <b>4-%-Entnahmeplan</b> deines ETF-Depots würdest du jetzt ausbrechen!`;
+  else if(etfValue(p)>0 && !etfOf(p).withdraw && passive(p) + Math.round(etfValue(p)*ETF.wdRate/12) >= goalExp(p)*S.goal) t = `Mit dem <b>4-%-Entnahmeplan</b> deines ETF-Depots würdest du jetzt ausbrechen!`;
   else t = `Halte Ausschau nach Geschäften mit ${XP()?"mindestens 5 % Netto":"über 12 %"}-Rendite aufs Eigenkapital.`;
-  const gap = Math.max(0, expenses(p)*S.goal - passive(p));
-  return coachBox(`${t}<br><span class="hint">Bis zum Ausbruch fehlen noch <b>${eur(gap)}</b> passives Einkommen pro Monat.</span>`);
+  const gap = Math.max(0, goalExp(p)*S.goal - passive(p));
+  const cy = RX("cycle") ? `<br><span class="hint">${CY[cyc().ph].i} <b>${CY[cyc().ph].n}:</b> ${CY[cyc().ph].tip}</span>` : "";
+  return coachBox(`${t}<br><span class="hint">Bis zum Ausbruch fehlen noch <b>${eur(gap)}</b> passives Einkommen pro Monat.</span>${cy}`);
 }
 // Kleine Liniengrafik: passives Einkommen vs. Ausbruch-Ziel
 function chartSVG(h){
@@ -620,7 +789,7 @@ const etfValue = p => p.etf ? Math.round(p.etf.units * etfS().price) : 0;
 const etfW = p => (p.etf && p.etf.withdraw && !p.fast) ? Math.round(etfValue(p)*ETF.wdRate/12) : 0;
 function gauss(){ let u=0,v=0; while(!u) u=Math.random(); while(!v) v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
 function etfTick(){
-  const e = etfS(); e.price = Math.max(5, e.price*(1 + ETF.drift + ETF.vol*gauss()));
+  const e = etfS(), dr = RX("cycle") ? CY[cyc().ph].etf : ETF.drift; e.price = Math.max(5, e.price*(1 + dr + ETF.vol*gauss()));
   e.hist.push(+e.price.toFixed(2)); if(e.hist.length>400) e.hist = e.hist.filter((x,i)=>i%2===0);
 }
 function etfBuy(p, amt){
@@ -690,18 +859,30 @@ function toggleWithdraw(){
   checkAll(); render();
 }
 const loanPay = p => Math.round(p.loan/100); // 1 % pro Monat
-const loanCap = p => PROFS[p.prof].salary*10;  // freiwilliger Kreditrahmen
-// Grundwerte inkl. Inflation (nur im Experten-Modus ≠ 1)
+// Freiwilliger Kreditrahmen: pauschal 10 × Gehalt – oder per Haushaltsrechnung der Bank (Realismus 2.0)
+function loanCap(p){
+  if(!RX("bank")) return PROFS[p.prof].salary*10;
+  const k = bankCalc(p);
+  return p.loan + Math.max(0, Math.floor((RXC.dsr*k.inc - k.svc)/10))*1000;
+}
+// Grundwerte inkl. Inflation, Arbeitslosigkeit, Krankheit, Berufsunfähigkeit
 function base(p){
   const pr = PROFS[p.prof], s = p.salF||1, f = p.infl||1;
-  return {salary:Math.round(pr.salary*s), tax:Math.round(pr.tax*s), sonst:Math.round(pr.sonst*f), kind:Math.round(pr.kind*f),
+  let salary = Math.round(pr.salary*s), tax = Math.round(pr.tax*s);
+  if(RX("life")){
+    if(p.bu){ const k = p.buIns ? 0.7 : 0.25; salary = Math.round(salary*k); tax = Math.round(tax*k*0.6); }
+    else if(p.unemp){ salary = Math.round((salary - tax)*0.6); tax = 0; }       // ALG I: 60 % vom Netto, steuerfrei
+    else if(p.sick){ salary = Math.round(salary*0.7); tax = Math.round(tax*0.6); }
+  }
+  return {salary, tax, sonst:Math.round(pr.sonst*f), kind:Math.round(pr.kind*f),
           wohnen: p.debts.wohnen.debt>0 ? p.debts.wohnen.pay : Math.round(p.debts.wohnen.pay*f)};
 }
 function expenses(p){
   const b = base(p), x = exExtras(p);
-  return b.tax + b.wohnen + p.debts.auto.pay + p.debts.karte.pay + p.debts.studium.pay + b.sonst + p.children*b.kind + loanPay(p) + x.tax + x.res + x.ins;
+  return b.tax + b.wohnen + p.debts.auto.pay + p.debts.karte.pay + p.debts.studium.pay + b.sonst + p.children*b.kind + loanPay(p) + x.tax + x.res + x.ins
+    + tilgSum(p) + buPremium(p);
 }
-const income = p => base(p).salary + passive(p);
+const income = p => base(p).salary + passive(p) + kindergeld(p);
 const cashflow = p => income(p) - expenses(p);
 const dreamOf = p => DREAMS[p.dream] || DREAMS[0];
 const nm = p => (p.ai?"🤖 ":"") + p.name;
@@ -748,6 +929,13 @@ function renderSetup(){
       <option value="x">Experte: Steuern, Nebenkosten, Leerstand, Zinsen, Inflation, Pleiten</option>
     </select>
     <p class="hint" id="diffHint" style="margin:4px 0 0"></p>
+    <div id="rxBox" class="rxbox">
+      <b>🔬 Realismus 2.0</b> <span class="hint">(nur Experte – einzeln zuschaltbar)</span>
+      <label class="wdchk"><input type="checkbox" id="rxDebt" checked><span><b>Tilgung &amp; Vermögen</b><br><span class="hint">Darlehen werden abbezahlt, Immobilienpreise schwanken, Verkauf mit Makler &amp; Spekulationssteuer, Nettovermögen</span></span></label>
+      <label class="wdchk"><input type="checkbox" id="rxLife" checked><span><b>Lebenszeit &amp; Karriere</b><br><span class="hint">Alter, Beförderungen, Weiterbildung, Arbeitslosengeld, Kindergeld, Krankheit, Berufsunfähigkeit</span></span></label>
+      <label class="wdchk"><input type="checkbox" id="rxBank" checked><span><b>Bank mit Haushaltsrechnung</b><br><span class="hint">Kredite nur bis max. 45 % Belastungsquote statt pauschaler Grenze</span></span></label>
+      <label class="wdchk"><input type="checkbox" id="rxCycle" checked><span><b>Konjunkturzyklus</b><br><span class="hint">Aufschwung, Boom, Abschwung, Rezession – steuern Zinsen, Inflation, Börse, Immobilienpreise und Jobs gemeinsam</span></span></label>
+    </div>
     <label class="aichk" style="margin-top:12px;font-size:15px;white-space:normal"><input type="checkbox" id="coach" checked> 🧭 Coach-Tipps anzeigen <span class="hint">(erklärt, ob sich ein Angebot lohnt und was als Nächstes sinnvoll ist)</span></label>
     <h3>Spielmodus</h3>
     <select id="mode" style="width:100%">
@@ -769,7 +957,8 @@ function renderSetup(){
   const dh = ()=>{ $("#diffHint").textContent = $("#diff").value==="x"
     ? "Für Fortgeschrittene: realistische Renditen, 10 % Kaufnebenkosten, Steuern auf Erträge, Instandhaltungsrücklage, Leerstand & Reparaturen, Zinsbindung mit Zinsänderungen, Inflation und echte Totalverluste. Dauert deutlich länger."
     : "Einsteiger: großzügige Renditen, keine Steuern und Nebenkosten – zeigt das Prinzip in kurzer Zeit."; };
-  $("#diff").onchange = dh; dh();
+  $("#diff").onchange = ()=>{ dh(); $("#rxBox").classList.toggle("hidden", $("#diff").value!=="x"); };
+  dh(); $("#rxBox").classList.toggle("hidden", $("#diff").value!=="x");
   if(saved) $("#btnCont").onclick = ()=>{ S = JSON.parse(saved); view = S.cur; showGame(); };
 }
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
@@ -793,7 +982,10 @@ function startGame(){
        dreamFields: buildDreamFields(players), winners:[], expert: $("#diff").value==="x", rate: EX.rateStart, report:[]};
   players.forEach(p=>log(`${nm(p)} startet als ${PROFS[p.prof].n} mit ${eur(p.cash)} – Traum: ${dreamOf(p).i} ${dreamOf(p).n}.`));
   if(S.expert) log(`🎓 Experten-Modus: Marktzins ${pct(S.rate)}, Kaufnebenkosten 10 %, Steuern, Leerstand, Inflation & Co. sind aktiv.`);
-  S.coach = $("#coach").checked; etfS(); recordHist();
+  S.coach = $("#coach").checked; etfS();
+  S.rx = S.expert ? {debt:$("#rxDebt").checked, life:$("#rxLife").checked, bank:$("#rxBank").checked, cycle:$("#rxCycle").checked} : {};
+  if(Object.values(S.rx).some(Boolean)) log(`🔬 Realismus 2.0 aktiv: ${[S.rx.debt&&"Tilgung & Vermögen", S.rx.life&&"Lebenszeit & Karriere", S.rx.bank&&"Haushaltsrechnung", S.rx.cycle&&"Konjunkturzyklus"].filter(Boolean).join(", ")}.`);
+  recordHist();
   view = 0; showGame();
 }
 function showGame(){ $("#setup").classList.add("hidden"); $("#game").classList.remove("hidden"); $("#mnav").classList.remove("hidden"); setView("board"); render(); }
@@ -845,8 +1037,9 @@ function renderBoard(){
     info = `<div class="hint">🌟 Freiheitsbahn · Bargeld <b>${eur(p.cash)}</b> · Freiheits-Cashflow <b class="pos">${eur(p.fast.fc)}</b></div>
       <div class="cmini hint">${d.i} Traum ${eur(d.cost)}${bar(p.cash/d.cost*100)}</div>`;
   } else {
-    info = `<div class="hint">${PROFS[p.prof].n} · Bargeld <b>${eur(p.cash)}</b> · Cashflow <b class="${cashflow(p)>=0?"pos":"neg"}">${eur(cashflow(p))}</b></div>
-      <div class="cmini hint">Passiv ${eur(passive(p))} von ${eur(expenses(p)*S.goal)}${bar(passive(p)/(expenses(p)*S.goal)*100)}</div>`;
+    info = `<div class="hint">${PROFS[p.prof].n}${RX("life")?`, ${age(p)} J.`:""} · Bargeld <b>${eur(p.cash)}</b> · Cashflow <b class="${cashflow(p)>=0?"pos":"neg"}">${eur(cashflow(p))}</b>${RX("debt")?` · Vermögen <b>${eur(netWorth(p))}</b>`:""}</div>
+      ${RX("cycle")?`<div class="hint">Konjunktur: <b>${CY[cyc().ph].i} ${CY[cyc().ph].n}</b></div>`:""}
+      <div class="cmini hint">Passiv ${eur(passive(p))} von ${eur(goalExp(p)*S.goal)}${bar(passive(p)/(goalExp(p)*S.goal)*100)}</div>`;
   }
   h += `<div class="center">
     <div class="hint">Runde ${S.round}${fast?" · <b style=\"color:#a87800\">Freiheitsbahn</b>":""}${XP()?` · 🎓 Experte · Zins <b>${pct(S.rate)}</b>`:""}</div>
@@ -865,7 +1058,7 @@ function renderSheet(){
   const d = dreamOf(p);
   const head = `<div class="ptabs">${tabs}</div>
     <div class="row" style="justify-content:space-between"><b style="font-size:17px">${nm(p)}</b><span class="hint">${pr.n}${p.skip?` · setzt ${p.skip}× aus`:""}</span></div>
-    <div class="hint" style="margin-top:2px">Traum: ${d.i} ${d.n} (${eur(d.cost)})${p.how?` · <b>${p.how}</b>`:""}</div>`;
+    <div class="hint" style="margin-top:2px">${RX("life")?`${age(p)} Jahre · `:""}Traum: ${d.i} ${d.n} (${eur(d.cost)})${p.how?` · <b>${p.how}</b>`:""}</div>`;
   if(p.fast){
     const gain = p.fast.fc - p.fast.fcStart;
     const inv = p.fast.invests.map(x=>`<tr><td>${x.icon} ${x.name}<br><span class="hint">Investiert ${eur(x.cost)}</span></td><td class="r pos">+${eur(x.fc)}</td></tr>`).join("");
@@ -885,7 +1078,7 @@ function renderSheet(){
       <table>${inv||'<tr><td class="hint">Noch keine – Investitionsfelder bringen zusätzlichen Cashflow.</td></tr>'}</table>`;
     return;
   }
-  const pas = passive(p), exp = expenses(p), goal = exp*S.goal, b = base(p), x = exExtras(p);
+  const pas = passive(p), exp = expenses(p), goal = goalExp(p)*S.goal, b = base(p), x = exExtras(p);
   const dl = {wohnen:p.debts.wohnen.debt>0?"Hypothek Eigenheim":"Miete", auto:"Autokredit", karte:"Kreditkarte", studium:"Studienkredit"};
   let expRows = `<tr><td>Steuern & Abgaben (Gehalt)</td><td class="r">${eur(b.tax)}</td></tr>`;
   for(const k of ["wohnen","auto","karte","studium"]) if(p.debts[k].pay>0) expRows += `<tr><td>${dl[k]}</td><td class="r">${eur(k==="wohnen"?b.wohnen:p.debts[k].pay)}</td></tr>`;
@@ -896,6 +1089,8 @@ function renderSheet(){
     if(x.tax) expRows += `<tr><td>Steuer auf Erträge (${Math.round(taxRate(p)*100)} %)</td><td class="r">${eur(x.tax)}</td></tr>`;
     if(x.res) expRows += `<tr><td>Instandhaltungsrücklage</td><td class="r">${eur(x.res)}</td></tr>`;
     if(x.ins) expRows += `<tr><td>Versicherung</td><td class="r">${eur(x.ins)}</td></tr>`;
+    if(buPremium(p)) expRows += `<tr><td>BU-Versicherung</td><td class="r">${eur(buPremium(p))}</td></tr>`;
+    if(tilgSum(p)) expRows += `<tr><td>Tilgung <span class="hint">(Vermögensaufbau – zählt nicht zum Ausbruch-Ziel)</span></td><td class="r">${eur(tilgSum(p))}</td></tr>`;
   }
   let assetRows = p.assets.map(a=>`<tr><td>${a.name}<br><span class="hint">Kauf ${eur(a.price)}${a.mortgage?` · Darlehen ${eur(a.mortgage)}`:""}${a.rate!=null&&a.mortgage?` · Zins ${pct(a.rate)} bis Runde ${a.fixedUntil}`:""}${a.rent?` · Miete ${eur(a.rent)}`:""}</span></td><td class="r ${a.cf>=0?"pos":"neg"}">${eur(a.cf)}/M</td></tr>`).join("");
   for(const [t,s] of Object.entries(p.stocks)) assetRows += `<tr><td>${s.qty.toLocaleString("de-DE")} × ${t}<br><span class="hint">Ø ${eur(s.cost/s.qty)} je Aktie</span></td><td class="r">–</td></tr>`;
@@ -915,12 +1110,15 @@ function renderSheet(){
     <details class="hist" ${(p.hist||[]).length>=3?"open":""}><summary>📈 Verlauf anzeigen</summary>${chartSVG(p.hist)}</details>
     ${isCur && tradePartners(p).length ? `<div class="row" style="margin-top:8px"><button class="sm" onclick="openTrade()">🤝 Mit Mitspielern handeln</button></div>` : ""}
     <h3>Einnahmen</h3>
-    <table><tr><td>Gehalt</td><td class="r">${eur(b.salary)}</td></tr>
+    <table><tr><td>${RX("life")&&p.unemp?"Arbeitslosengeld":RX("life")&&p.sick?"Krankengeld":RX("life")&&p.bu?(p.buIns?"BU-Rente":"Erwerbsminderungsrente"):"Gehalt"}</td><td class="r">${eur(b.salary)}</td></tr>
+      ${kindergeld(p)?`<tr><td>Kindergeld (${p.children} × ${eur(RXC.kindergeld)})</td><td class="r">${eur(kindergeld(p))}</td></tr>`:""}
       <tr><td>Passives Einkommen${etfW(p)?` <span class="hint">(davon ETF-Entnahme ${eur(etfW(p))})</span>`:""}</td><td class="r">${eur(pas)}</td></tr>
       <tr class="tot"><td>Gesamt</td><td class="r">${eur(income(p))}</td></tr></table>
     <h3>Ausgaben</h3>
     <table>${expRows}<tr class="tot"><td>Gesamt</td><td class="r">${eur(exp)}</td></tr></table>
     ${etfSection(p, isCur)}
+    ${vermoegenSection(p)}
+    ${lifeSection(p, isCur)}
     <h3>Vermögenswerte</h3>
     <table>${assetRows||'<tr><td class="hint">Noch keine – nutze Gelegenheiten!</td></tr>'}</table>
     <h3>Verbindlichkeiten</h3>
@@ -930,7 +1128,7 @@ function renderSheet(){
       <table><tr><td>Rücklagenkonto<br><span class="hint">deckt Reparaturen zuerst</span></td><td class="r">${eur(p.reserve||0)}</td></tr>
       <tr><td>Versicherung<br><span class="hint">Mietausfall + Großschäden ab 2 % des Werts</span></td><td class="r">${p.insured?"✅ aktiv":"—"}</td></tr></table>
       ${isCur?`<div class="row" style="margin-top:8px"><button class="sm ${p.insured?"sec":""}" onclick="toggleInsure()">${p.insured?"Versicherung kündigen":"Versicherung abschließen"}</button><span class="hint">Prämie ≈ ${eur(Math.round(p.assets.filter(isProp).reduce((s,a)=>s+a.price,0)*EX.insure))}/Monat</span></div>`:""}
-      <p class="hint" style="margin-top:6px">Marktzins aktuell: <b>${pct(S.rate)}</b> · Steuersatz: <b>${Math.round(taxRate(p)*100)} %</b> · Inflation seit Start: <b>+${(((p.infl||1)-1)*100).toFixed(1).replace(".",",")} %</b></p>`:""}`;
+      <p class="hint" style="margin-top:6px">${RX("cycle")?`Konjunktur: <b>${CY[cyc().ph].i} ${CY[cyc().ph].n}</b> · `:""}${RX("bank")?`Belastungsquote: <b>${Math.round(bankCalc(p).q*100)} %</b> (max. ${Math.round(RXC.dsr*100)} %) · `:""}Marktzins aktuell: <b>${pct(S.rate)}</b> · Steuersatz: <b>${Math.round(taxRate(p)*100)} %</b> · Inflation seit Start: <b>+${(((p.infl||1)-1)*100).toFixed(1).replace(".",",")} %</b></p>`:""}`;
 }
 
 // ---------- Dialoge ----------
@@ -968,10 +1166,13 @@ function aiManage(p){
   }
   while(p.loan>=1000 && p.cash >= (XP()?4000:9000)){ p.loan-=1000; p.cash-=1000; }
   if(XP() && !p.insured && p.assets.filter(isProp).length>=2){ p.insured = true; log(`🛡️ ${nm(p)} schließt eine Versicherung ab.`); }
+  // Realismus 2.0: BU absichern, einmal weiterbilden, wenn genug Polster da ist
+  if(RX("life") && !p.buIns && !p.bu){ p.buIns = true; log(`🛡️ ${nm(p)} schließt eine BU-Versicherung ab.`); }
+  if(RX("life") && !p.bu && (p.edu||0)<1 && p.cash >= eduCost(p) + 5000){ doEdu(p); }
   // ETF: kleiner Sparplan, sobald keine Konsumschulden mehr; Entnahmeplan, wenn er den Ausbruch bringt
   const e = etfOf(p);
   if(!e.rate && !e.withdraw && cashflow(p) > 1000 && !["karte","auto"].some(k=>p.debts[k].debt>0)){ e.rate = 100; log(`📈 ${nm(p)} startet einen ETF-Sparplan (100 € pro Zahltag).`); }
-  if(!e.withdraw && etfValue(p)>0 && passive(p) + Math.round(etfValue(p)*ETF.wdRate/12) >= expenses(p)*S.goal){ e.withdraw = true; e.rate = 0; log(`📈 ${nm(p)} startet den 4-%-Entnahmeplan.`); checkAll(); }
+  if(!e.withdraw && etfValue(p)>0 && passive(p) + Math.round(etfValue(p)*ETF.wdRate/12) >= goalExp(p)*S.goal){ e.withdraw = true; e.rate = 0; log(`📈 ${nm(p)} startet den 4-%-Entnahmeplan.`); checkAll(); }
 }
 function aiWantsAsset(p,c){
   if(c.cf<=0 || c.cf*12/c.down < 0.12) return false;
@@ -984,9 +1185,13 @@ function aiExpertChoice(p,c){
   const long = S.rate < 0.045;   // bei niedrigen Zinsen lang binden
   const cf = exCf(c,long), net = exNet(c, cf, taxRate(p)), eq = c.down + c.nk;
   if(cf<=0 || net<=0 || net*12/eq < 0.04) return null;
+  const tilg = RX("debt") ? Math.round((c.price-c.down)*RXC.tilg/12) : 0;
+  if(cashflow(p) + cf - tilg < 0) return null;                       // Tilgung muss aus dem Cashflow bezahlbar sein
+  if(RX("bank") && bankDeal(p, c, long).q > RXC.dsr) return null;    // Bank lehnt ab
+  if(RX("cycle") && cyc().ph===1 && c.valF!==1.2 && net*12/eq < 0.06) return null;   // im Boom nur Schnäppchen
   if(p.cash >= eq + 1000) return long;
   const need = Math.ceil((eq-p.cash)/1000)*1000;
-  return (need <= 10000 && net - need/100 >= 60 && cashflow(p) + cf - need/100 >= 0 && p.loan + need <= loanCap(p)) ? long : null;
+  return (need <= 10000 && net - need/100 >= 60 && cashflow(p) + cf - tilg - need/100 >= 0 && p.loan + need <= loanCap(p)) ? long : null;
 }
 
 // ---------- Zugablauf ----------
@@ -1012,6 +1217,9 @@ function payday(p){
   st(p).interest += loanPay(p);
   if(cf>=0){ p.cash += cf; log(`💶 Zahltag für ${nm(p)}: +${eur(cf)}.`); }
   else if(p.cash >= -cf){ p.cash += cf; log(`⚠️ Zahltag für ${nm(p)}: ${eur(cf)} (negativer Cashflow).`); }
+  else if(XP() && p.loan + Math.ceil((-cf-p.cash)/1000)*1000 <= Math.max(loanCap(p), PROFS[p.prof].salary*3)){
+    pay(p, -cf, "Dispo zur Überbrückung"); log(`⚠️ Zahltag für ${nm(p)}: ${eur(cf)} – per Dispo überbrückt.`);
+  }
   else { liquidate(p, -cf); if(p.bankrupt) return; }
   etfPayday(p);
   if(XP() && !p.fast) exPayday(p);
@@ -1070,6 +1278,13 @@ function resolveField(p){
       buttons:[{t:"Nein danke", cls:"sec", fn:done},{t:`Spenden (${eur(amt)})`, cls:"gold", dis:p.cash<amt, fn:()=>{ give(); done(); }}]});
   }
   if(t==="kuendigung"){
+    if(RX("life")){
+      if(p.bu) return info(p, f, "Kündigung?", `<p>Du bist bereits berufsunfähig – nichts passiert.</p>`);
+      p.unemp = Math.max(p.unemp||0, rnd(3,6)); p.skip = 1;
+      log(`📦 ${nm(p)} verliert den Job: ${p.unemp} Monate Arbeitslosengeld (60 %), 1 Runde Pause.`);
+      return info(p, f, "Kündigung", `<p>Dein Arbeitgeber baut Stellen ab. Statt Gehalt bekommst du <b>${p.unemp} Monate Arbeitslosengeld</b> – rund <b>60 % deines Nettolohns</b> (${eur(base(p).salary)}/Monat). Eine Runde setzt du für Bewerbungen aus.</p>
+        <div class="rc">💡 <b>Realitäts-Check:</b> In Deutschland gibt es ALG I meist 12 Monate lang. Wer ein Polster von 3–6 Monatsausgaben hat, übersteht so eine Phase ohne Schulden.</div>`, "Mist");
+    }
     const e = expenses(p); pay(p, e, "Kündigung"); p.skip = 2;
     log(`📦 ${nm(p)} verliert den Job: zahlt ${eur(e)} und setzt 2 Runden aus.`);
     return info(p, f, "Kündigung", `<p>Dein Arbeitgeber baut Stellen ab. Du zahlst eine Monatsausgabe von <b>${eur(e)}</b> und setzt <b>2 Runden</b> aus.</p>`, "Mist");
@@ -1125,6 +1340,8 @@ function resolveFast(p){
   }
 }
 function enterFast(p){
+  if(RX("life")) p.escAge = age(p);
+  if(RX("debt")) p.escNW = netWorth(p);
   const fc = Math.max(1000, netPassive(p))*FAST_MULT;
   if(etfValue(p)>0){ const v = etfValue(p), tax = etfSell(p, v); etfOf(p).withdraw = false; etfOf(p).rate = 0; log(`📈 ${nm(p)} löst das ETF-Depot auf: ${eur(v - tax)} fließen ins Startkapital.`); }
   p.fast = {fc, fcStart:fc, pos:0, invests:[], dreamBought:false};
@@ -1147,7 +1364,8 @@ function buyAsset(p,c,long){
     pay(p, c.down + c.nk, c.name);
     st(p).buys.push({r:S.round, name:c.name, eq:c.down+c.nk, cf:exNet(c, cf, taxRate(p))});
     p.assets.push({id:uid(), cat:c.cat, name:c.name, price:c.price, down:c.down, nk:c.nk, mortgage, cf, units:c.units||0,
-      rent:c.rent, rate, fixedUntil:S.round + (long?EX.longBind:EX.shortBind)});
+      rent:c.rent, rate, fixedUntil:S.round + (long?EX.longBind:EX.shortBind),
+      buyRound:S.round, hpi0:hpi(), valF:c.valF||1, tilg: RX("debt") ? Math.round(mortgage*RXC.tilg/12) : 0});
     log(`✅ ${nm(p)} kauft ${c.name} für ${eur(c.price)} + ${eur(c.nk)} Nebenkosten (Zins ${pct(rate)}, ${long?"lange":"kurze"} Bindung, Cashflow ${eur(cf)}).`);
     return;
   }
@@ -1163,7 +1381,9 @@ function expertDeal(c){
   const afa = Math.round(c.price*0.8*0.02/12);
   const net = cf => exNet(c, cf, tr);
   const can = p.cash >= eq, needLoan = can ? 0 : Math.ceil((eq-p.cash)/1000)*1000;
-  const ok = cf => can || (cashflow(p) + cf - needLoan/100 >= 0 && p.loan + needLoan <= loanCap(p));
+  const tilg = RX("debt") ? Math.round(mort*RXC.tilg/12) : 0;
+  const bankOk = long => !RX("bank") || bankDeal(p, c, long, needLoan).q <= RXC.dsr;
+  const ok = (cf, long) => bankOk(long) && (can || (cashflow(p) + cf - tilg - needLoan/100 >= 0 && p.loan + needLoan <= loanCap(p)));
   const row = (l,v,cls="") => `<span>${l}</span><span class="${cls}">${v}</span>`;
   modal({title:c.title, icon:c.cat==="gewerbe"?"🏪":c.cat==="garage"?"🚗":"🏠", color:"#1565c0",
     body:`<p>${c.text}</p>
@@ -1174,13 +1394,15 @@ function expertDeal(c){
       ${row("<b>Cashflow vor Steuern</b>",`<b>${eur(cfS)} / ${eur(cfL)}</b>`)}
       ${row(`– Rücklage (${eur(res)}) und Steuer (${Math.round(tr*100)} % nach ${eur(afa)} Abschreibung)`,"")}${row("<b>Netto pro Monat</b> (kurz / lang)",`<b>${eur(net(cfS))} / ${eur(net(cfL))}</b>`, net(cfL)>=0?"pos":"neg")}
       ${row("Netto-Rendite aufs Eigenkapital",`${(net(cfS)*12/eq*100).toFixed(1).replace(".",",")} % p.a.`)}</div>
+    ${tilg?`<div class="facts">${row("+ Tilgung 2 % p.a. (Vermögensaufbau)",`−${eur(tilg)}/Monat`,"neg")}${row("Schuldenabbau nach 10 Jahren",`≈ ${eur(Math.round(tilg*12*10*1.2/1000)*1000)}`,"pos")}${c.valF===1.2?row("Marktwert (Schnäppchen)",`${eur(Math.round(c.price*1.2/1000)*1000)}`,"pos"):""}</div>`:""}
+    ${bankBox(p,c)}
     <div class="rc">💡 <b>Realitäts-Check:</b> Die Kaufnebenkosten zahlst du komplett aus eigener Tasche und bekommst sie beim Verkauf nicht zurück. Kurze Zinsbindung ist billiger, aber nach Ablauf gilt der dann aktuelle Marktzins – lange Bindung kostet mehr, schützt aber vor Zinsanstiegen.${c.risk?" Gewerbe kann scheitern: dann droht Totalverlust.":""}</div>
     ${coachDeal(p,c)}
     <p class="hint">Dein Bargeld: ${eur(p.cash)}${!can?` – fehlende ${eur(needLoan)} müsstest du per Bankkredit (1 %/Monat) finanzieren.`:""}</p>`,
     buttons:[{t:"Ablehnen", cls:"sec", fn:done},
       ...(auctionBidders(p).length ? [{t:"Versteigern 🔨", cls:"sec", fn:()=>startAuction(c,p)}] : []),
-      {t:`Kaufen · kurz ${pct(S.rate)}`, dis:!ok(cfS), fn:()=>{ buyAsset(p,c,false); done(); }},
-      {t:`Kaufen · lang ${pct(S.rate+EX.longExtra)}`, cls:"gold", dis:!ok(cfL), fn:()=>{ buyAsset(p,c,true); done(); }}]});
+      {t:`Kaufen · kurz ${pct(S.rate)}`, dis:!ok(cfS,false), fn:()=>{ buyAsset(p,c,false); done(); }},
+      {t:`Kaufen · lang ${pct(S.rate+EX.longExtra)}`, cls:"gold", dis:!ok(cfL,true), fn:()=>{ buyAsset(p,c,true); done(); }}]});
 }
 function toggleInsure(){
   const p = P(); p.insured = !p.insured;
@@ -1274,10 +1496,11 @@ function applyEvent(c,p){
   }
 }
 function doSellAsset(q,a,o){
-  const net = o - a.mortgage;
+  const s = saleNet(q,a,o), net = s.net;
   st(q).sells.push({r:S.round, name:a.name, gain: net - ((a.down||(a.price-a.mortgage)) + (a.nk||0))});
-  q.cash += net; q.assets = q.assets.filter(x=>x!==a);
-  log(`💰 ${nm(q)} verkauft ${a.name} für ${eur(o)} (netto ${eur(net)}).`);
+  q.assets = q.assets.filter(x=>x!==a);
+  if(net>=0) q.cash += net; else pay(q, -net, "Restschuld beim Verkauf");
+  log(`💰 ${nm(q)} verkauft ${a.name} für ${eur(o)} (netto ${eur(net)}${s.cost?`, Makler ${eur(s.cost)}`:""}${s.tax?`, Spekulationssteuer ${eur(s.tax)}`:""}).`);
 }
 function showMarket(c, again){
   const p = P(), f = FT.markt; curCard = c;
@@ -1287,12 +1510,12 @@ function showMarket(c, again){
   }
   if(!again){ // Computer entscheiden selbst
     S.players.forEach(q=>{ if(!q.ai || q.bankrupt) return;
-      q.assets.filter(a=>a.cat===c.cat).forEach(a=>{ const o=c.offer(a), base=Math.max(1000, (a.down||(a.price-a.mortgage)) + (a.nk||0)); if(o-a.mortgage >= base*(XP()?1.6:2.5)) doSellAsset(q,a,o); }); });
+      q.assets.filter(a=>a.cat===c.cat).forEach(a=>{ const o=c.offer(a), base=Math.max(1000, (a.down||(a.price-a.mortgage)) + (a.nk||0)); if(saleNet(q,a,o).net >= base*(XP()?1.6:2.5)) doSellAsset(q,a,o); }); });
   }
   const rows = [];
   S.players.forEach((q,qi)=>{ if(q.ai || q.bankrupt) return; q.assets.forEach(a=>{ if(a.cat===c.cat){
-    const o = c.offer(a), net = o - a.mortgage;
-    rows.push(`<div class="sellrow"><span><b>${q.name}</b>: ${a.name}<br><span class="hint">Kauf ${eur(a.price)} · Darlehen ${eur(a.mortgage)} · CF ${eur(a.cf)}</span></span><button class="sm red" onclick="sellAsset(${qi},'${a.id}')">Verkaufen<br>netto ${eur(net)}</button></div>`);
+    const o = c.offer(a), s = saleNet(q,a,o), net = s.net;
+    rows.push(`<div class="sellrow"><span><b>${q.name}</b>: ${a.name}<br><span class="hint">Kauf ${eur(a.price)}${RX("debt")&&isProp(a)?` · Marktwert ${eur(assetValue(a))}`:""} · Darlehen ${eur(a.mortgage)} · CF ${eur(a.cf)}${s.cost?` · Makler ${eur(s.cost)}`:""}${s.tax?` · Spekulationssteuer ${eur(s.tax)}`:""}</span></span><button class="sm red" onclick="sellAsset(${qi},'${a.id}')">Verkaufen für ${eur(o)}<br>netto ${eur(net)}</button></div>`);
   }}); });
   if(p.ai && !rows.length) return done();
   modal({title:c.title, icon:f.i, color:f.c, body:`<p>${c.text}</p>${p.ai?`<p class="hint">🤖 ${p.name} hat diese Karte gezogen.</p>`:""}${rows.length?rows.join(""):'<p class="hint">Niemand besitzt einen passenden Vermögenswert.</p>'}${coachMarket(p,c)}`, buttons:[{t:"Fertig", fn:done}]});
@@ -1414,7 +1637,7 @@ function doTrade(seller, buyer, a, price){
 // ---------- Finanzen ----------
 function borrow(){
   const p = P();
-  if(cashflow(p) - 10 < 0 || p.loan + 1000 > loanCap(p)){ modal({title:"Kein Kredit", body:`<p>Die Bank verleiht nur, wenn dein Cashflow danach positiv bleibt und dein Kreditrahmen (10 × Monatsgehalt = ${eur(loanCap(p))}) nicht überschritten wird.</p>`, buttons:[{t:"OK"}]}); return; }
+  if(cashflow(p) - 10 < 0 || p.loan + 1000 > loanCap(p)){ modal({title:"Kein Kredit", body:`<p>Die Bank verleiht nur, wenn dein Cashflow danach positiv bleibt und dein Kreditrahmen (${RX("bank")?`laut Haushaltsrechnung max. ${Math.round(RXC.dsr*100)} % Belastungsquote, aktuell ${Math.round(bankCalc(p).q*100)} %`:"10 × Monatsgehalt"} = ${eur(loanCap(p))}) nicht überschritten wird.</p>`, buttons:[{t:"OK"}]}); return; }
   p.loan += 1000; p.cash += 1000; log(`🏦 ${nm(p)} nimmt 1.000 € Kredit auf.`); render();
 }
 function repay(){ const p = P(); if(p.cash<1000||p.loan<1000) return; p.loan-=1000; p.cash-=1000; log(`🏦 ${nm(p)} tilgt 1.000 € Kredit.`); checkAll(); render(); }
@@ -1427,7 +1650,7 @@ function payDebt(k){ doPayDebt(P(),k); checkAll(); render(); }
 
 // ---------- Sieg / Ende ----------
 function finish(p, how){
-  p.free = true; p.how = how; p.wonRound = S.round; S.winners = S.winners||[]; S.winners.push(p.name);
+  p.free = true; p.how = how; p.wonRound = S.round; p.winAge = RX("life") ? (p.escAge||age(p)) : null; S.winners = S.winners||[]; S.winners.push(p.name);
   log(`🏆 ${nm(p)} gewinnt (${how}) – Platz ${S.winners.length} in Runde ${S.round}!`);
   queueModal({title:S.winners.length===1?"Sieg!":"Ziel erreicht!", icon:"🏆", color:"#d9a62e",
     body:`<p><b>${nm(p)}</b> hat es geschafft: <b>${how}</b>.</p><p>Platz <b>${S.winners.length}</b> in Runde ${S.round}.</p>`,
@@ -1438,7 +1661,7 @@ function checkAll(){
     if(p.free||p.bankrupt) return;
     if(!p.fast){
       const pas = passive(p);
-      if(pas>0 && pas >= expenses(p)*S.goal){
+      if(pas>0 && pas >= goalExp(p)*S.goal){
         if(S.mode===2) enterFast(p);
         else finish(p, "raus aus dem Hamsterrad");
       }
@@ -1456,14 +1679,15 @@ function checkAll(){
 function score(p){
   if(p.bankrupt) return -1;
   if(p.fast) return 1000 + (p.fast.fc - p.fast.fcStart)/FAST_GOAL + p.cash/dreamOf(p).cost;
-  return passive(p)/Math.max(1,expenses(p)*S.goal);
+  return passive(p)/Math.max(1,goalExp(p)*S.goal);
 }
 function resultsModal(){
   const done_ = (S.winners||[]).map(n=>S.players.find(p=>p.name===n));
   const rest = S.players.filter(p=>!done_.includes(p)).sort((a,b)=>score(b)-score(a));
   const rows = done_.concat(rest).map((p,i)=>{
     let res;
-    if(p.free) res = `🏆 ${p.how} (Runde ${p.wonRound})`;
+    if(p.retired) res = `👴 ${p.how}`;
+    else if(p.free) res = `🏆 ${p.how} (Runde ${p.wonRound}${RX("life")&&p.winAge?`, mit ${p.winAge} Jahren`:""})`;
     else if(p.bankrupt) res = "✖ insolvent";
     else if(p.fast) res = `🌟 Freiheitsbahn: ${eur(p.cash)} bar, Cashflow ${eur(p.fast.fc)}`;
     else res = `Hamsterrad: ${Math.round(score(p)*100)} % des Ausbruch-Ziels`;
@@ -1480,6 +1704,8 @@ function reviewHTML(p){
   const buys = s.buys.filter(b=>b.eq>0), best = buys.reduce((a,b)=>!a||roe(b)>roe(a)?b:a, null), worst = buys.reduce((a,b)=>!a||roe(b)<roe(a)?b:a, null);
   const bestSell = s.sells.reduce((a,b)=>!a||b.gain>a.gain?b:a, null);
   const facts = [];
+  if(RX("debt")){ const h = (p.hist||[]).filter(x=>x.nw!=null); facts.push(["Nettovermögen", `${h.length?eur(h[0].nw)+" → ":""}<b>${eur(p.fast&&p.escNW!=null?p.escNW:netWorth(p))}</b>`]); }
+  if(RX("life")) facts.push(["Alter", `${START_AGE[p.prof]} → ${age(p)} Jahre${p.escAge?` (Ausbruch mit ${p.escAge})`:""}`]);
   facts.push(["Käufe / Verkäufe", `${s.buys.length} / ${s.sells.length}`]);
   if(best) facts.push(["Beste Investition", `${best.name} (Runde ${best.r}): ${pctN(roe(best))} p.a.`]);
   if(worst && worst!==best) facts.push(["Schwächste Investition", `${worst.name} (Runde ${worst.r}): ${pctN(roe(worst))} p.a.`]);
@@ -1510,7 +1736,7 @@ function endTurn(){
   const n = S.players.length;
   let i = S.cur;
   for(let guard=0; guard<n*4; guard++){
-    i = (i+1)%n; if(i===0){ S.round++; etfTick(); recordHist(); if(XP() && S.round % EX.inflEvery === 0) inflation(); }
+    i = (i+1)%n; if(i===0){ S.round++; roundTick(); etfTick(); recordHist(); if(XP() && S.round % EX.inflEvery === 0) inflation(); }
     const q = S.players[i];
     if(q.free||q.bankrupt) continue;
     if(q.skip>0){ q.skip--; log(`⏸️ ${nm(q)} setzt aus (noch ${q.skip}).`); continue; }
@@ -1546,6 +1772,11 @@ function rules(){
   <p>📉 <b>Inflation:</b> Alle ${EX.inflEvery} Runden steigen Lebenshaltungskosten (+2,5 %) stärker als Gehälter (+2 %); Mieten +2 %.</p>
   <p>💥 <b>Totalverluste:</b> Unternehmen können scheitern, Aktien durch Insolvenz wertlos werden.</p>
   <p>Ausbruch: Das passive Einkommen muss die Ausgaben <b>inklusive</b> Steuern, Rücklage und Versicherung decken.</p>
+  <h3>🔬 Realismus 2.0 (Experte, einzeln zuschaltbar)</h3>
+  <p>🏦 <b>Tilgung &amp; Vermögen:</b> Immobiliendarlehen werden mit 2 % p.a. getilgt – das kostet Cashflow, baut aber Vermögen auf (zählt nicht zum Ausbruch-Ziel). Die gesparten Zinsen erhöhen nach und nach den Cashflow. Immobilienpreise schwanken; Käufer bieten auf den aktuellen Marktwert. Beim Verkauf fallen 3,57 % Makler an und – bei weniger als 10 Jahren Haltedauer (≈ 200 Runden) – Spekulationssteuer auf den Gewinn. Die Vermögensbilanz zeigt dein Nettovermögen.</p>
+  <p>🧑 <b>Lebenszeit &amp; Karriere:</b> Jeder Zahltag ist ein Monat, du wirst älter (Rente mit 67). Jährlich sind Beförderungen möglich, Weiterbildungen bringen +12 % Gehalt. Kündigung bedeutet Arbeitslosengeld (60 % netto) statt Totalausfall, Kinder bringen Kindergeld. Krankheit (Krankengeld 70 %) und Berufsunfähigkeit sind echte Risiken – die BU-Versicherung sichert 70 % des Gehalts.</p>
+  <p>🏛️ <b>Bank mit Haushaltsrechnung:</b> Finanzierungen und Kredite gibt es nur, solange alle Kreditraten höchstens ${Math.round(RXC.dsr*100)} % des anrechenbaren Einkommens ausmachen (Nettogehalt + 75 % der Mieten).</p>
+  <p>🌦️ <b>Konjunkturzyklus:</b> Aufschwung → Boom → Abschwung → Rezession. Die Phase bestimmt gemeinsam Börsentrend, Immobilienpreise, Zinsrichtung, Inflation, Leerstand, Pleiten und das Jobrisiko.</p>
   <h3>📈 ETF-Sparplan</h3>
   <p>Im Finanzbogen kannst du in einen breit gestreuten <b>Welt-ETF</b> investieren: per <b>Sparrate</b> an jedem Zahltag oder als Einmalkauf. Der Kurs steigt im Schnitt um rund 7 % pro Spieljahr (≈ 20 Runden), schwankt aber deutlich; Börsencrashs und Rallys kommen über das Markt-Feld. ETFs bringen keinen laufenden Cashflow – mit dem <b>4-%-Entnahmeplan</b> entnimmst du jedes Jahr 4 % des Depotwerts, und das zählt als passives Einkommen. Im Experten-Modus fällt beim Verkauf Abgeltungsteuer an (vereinfacht 17,5 % auf den Gewinn). Beim Wechsel auf die Freiheitsbahn wird das Depot zu Startkapital.</p>
   <h3>🔨 Auktionen &amp; 🤝 Handel</h3>
