@@ -1121,6 +1121,7 @@ function renderSheet(){
     ${lifeSection(p, isCur)}
     <h3>Vermögenswerte</h3>
     <table>${assetRows||'<tr><td class="hint">Noch keine – nutze Gelegenheiten!</td></tr>'}</table>
+    ${isCur && hasSellable(p) ? `<div class="row" style="margin-top:8px"><button class="sm sec" onclick="sellDialog()">💱 Vermögen verkaufen</button></div>` : ""}
     <h3>Verbindlichkeiten</h3>
     <table>${debtRows||'<tr><td class="hint">Schuldenfrei 🎉</td></tr>'}</table>
     ${isCur?`<div class="row" style="margin-top:10px"><button class="sm" onclick="borrow()">Kredit +1.000 €</button><span class="hint">nur bei positivem Cashflow</span></div>`:""}
@@ -1399,7 +1400,7 @@ function expertDeal(c){
     <div class="rc">💡 <b>Realitäts-Check:</b> Die Kaufnebenkosten zahlst du komplett aus eigener Tasche und bekommst sie beim Verkauf nicht zurück. Kurze Zinsbindung ist billiger, aber nach Ablauf gilt der dann aktuelle Marktzins – lange Bindung kostet mehr, schützt aber vor Zinsanstiegen.${c.risk?" Gewerbe kann scheitern: dann droht Totalverlust.":""}</div>
     ${coachDeal(p,c)}
     <p class="hint">Dein Bargeld: ${eur(p.cash)}${!can?` – fehlende ${eur(needLoan)} müsstest du per Bankkredit (1 %/Monat) finanzieren.`:""}</p>`,
-    buttons:[{t:"Ablehnen", cls:"sec", fn:done},
+    buttons:[{t:"Ablehnen", cls:"sec", fn:done}, ...sellButton(p, ()=>showDeal(c)),
       ...(auctionBidders(p).length ? [{t:"Versteigern 🔨", cls:"sec", fn:()=>startAuction(c,p)}] : []),
       {t:`Kaufen · kurz ${pct(S.rate)}`, dis:!ok(cfS,false), fn:()=>{ buyAsset(p,c,false); done(); }},
       {t:`Kaufen · lang ${pct(S.rate+EX.longExtra)}`, cls:"gold", dis:!ok(cfL,true), fn:()=>{ buyAsset(p,c,true); done(); }}]});
@@ -1440,13 +1441,14 @@ function showDeal(c){
     ${XP()&&c.risk?`<div class="rc">💡 <b>Realitäts-Check:</b> Kleinunternehmen kosten Zeit und können scheitern – dann ist das eingesetzte Geld komplett weg. Erträge werden zudem versteuert.</div>`:""}
     ${coachDeal(p,c)}
     <p class="hint">Dein Bargeld: ${eur(p.cash)}${!can ? (loanOk ? ` – fehlende ${eur(needLoan)} per Bankkredit (${eur(needLoan/100)}/Monat) finanzierbar.` : ` – die Bank finanziert die fehlenden ${eur(needLoan)} nicht (Cashflow würde negativ oder Kreditrahmen ${eur(loanCap(p))} überschritten).`) : ""}</p>`,
-    buttons:[{t:"Ablehnen", cls:"sec", fn:done},
+    buttons:[{t:"Ablehnen", cls:"sec", fn:done}, ...sellButton(p, ()=>showDeal(c)),
       ...(c.cat!=="anleihe" && auctionBidders(p).length ? [{t:"Versteigern 🔨", fn:()=>startAuction(c,p)}] : []),
       {t: can?"Kaufen":"Mit Kredit kaufen", cls:"gold", dis:!loanOk, fn:()=>{ buyAsset(p,c); done(); }}]});
 }
 // Aktienkarte: Computer entscheiden sofort, Menschen bekommen einen Dialog
 function stockCard(c, first){
   const p = P();
+  (S.quotes || (S.quotes={}))[c.ticker] = c.price;   // letzter bekannter Kurs (für Sofortverkäufe)
   if(first){
     S.players.forEach(q=>{ const s=q.stocks[c.ticker];
       if(q.ai && !q.bankrupt && s && (c.price>=30 || (c.price>=15 && c.price >= 2*s.cost/s.qty))) doSellStock(q,c.ticker,c.price); });
@@ -1461,7 +1463,7 @@ function stockCard(c, first){
     ${p.ai?`<p class="hint">🤖 ${p.name} hat diese Karte gezogen – du darfst zu diesem Kurs verkaufen.</p>`:`<div class="row"><input type="number" id="qty" min="1" step="100" value="${Math.min(maxQ, 100)}" style="width:130px"> Stück <button class="sm" onclick="buyStock()">Kaufen</button></div>`}
     ${sellHtml?`<h3>Zum aktuellen Kurs verkaufen</h3>${sellHtml}`:""}<p class="hint" id="stockMsg" style="margin-top:8px"></p>
     ${p.ai?"":coachStock(p,c)}`,
-    buttons:[{t:"Fertig", fn:done}]});
+    buttons:[...(p.ai ? [] : sellButton(p, ()=>{ curCard = c; stockCard(c, false); })), {t:"Fertig", fn:done}]});
 }
 function buyStock(){
   const p = P(), c = curCard, q = Math.floor(+$("#qty").value||0);
@@ -1478,7 +1480,7 @@ function sellStock(pi){
 function applyEvent(c,p){
   if(c.ev==="miete"){ S.players.forEach(q=>q.assets.forEach(a=>{ if(a.cat==="wohnung") a.cf+=50; })); log("📈 Mietspiegel steigt: Eigentumswohnungen +50 €/Monat."); }
   if(c.ev==="heizung"){ if(p.assets.some(a=>a.cat==="haus")){ pay(p,2500,"Heizungsschaden"); log(`🔧 ${nm(p)} zahlt 2.500 € für die Heizung.`); } else c.text += " – Du besitzt keins, Glück gehabt!"; }
-  if(c.ev==="split"){ S.players.forEach(q=>{ if(q.stocks[c.ticker]){ q.stocks[c.ticker].qty*=2; } }); log(`📈 Aktiensplit ${c.ticker} 2:1.`); }
+  if(c.ev==="split"){ if(S.quotes && S.quotes[c.ticker]) S.quotes[c.ticker] /= 2; S.players.forEach(q=>{ if(q.stocks[c.ticker]){ q.stocks[c.ticker].qty*=2; } }); log(`📈 Aktiensplit ${c.ticker} 2:1.`); }
   if(c.ev==="etf"){ const e = etfS(); e.price = Math.max(5, e.price*(1+c.d)); e.hist.push(+e.price.toFixed(2));
     log(`📈 ${c.title}: ETF-Kurs jetzt ${e.price.toFixed(2).replace(".",",")} (${c.d>0?"+":""}${Math.round(c.d*100)} %).`);
     const mine = !p.ai && etfValue(p)>0 ? ` Dein Depot ist jetzt ${eur(etfValue(p))} wert.` : "";
@@ -1525,6 +1527,51 @@ function sellAsset(qi, id){
   doSellAsset(q,a,c.offer(a));
   renderSheet(); save(); showMarket(c, true);
 }
+
+// ---------- Vermögenswerte verkaufen (z. B. um ein neues Geschäft zu bezahlen) ----------
+// Wer ohne Käuferangebot sofort verkauft, bekommt weniger (Verkauf unter Zeitdruck).
+const QUICK = {wohnung:0.95, haus:0.95, garage:0.95, gewerbe:0.9, klein:0.8, anleihe:0.98};
+const quickPrice = a => Math.round(((RX("debt") && isProp(a)) ? assetValue(a) : a.price) * (QUICK[a.cat]||0.9) / 100) * 100;
+function stockQuick(p, t){
+  const s = p.stocks[t], avg = s.cost/s.qty, quote = (S.quotes && S.quotes[t]) || avg;
+  return Math.floor(s.qty * Math.min(quote, avg) * 0.9);   // höchstens Einstand −10 %: Gewinne gibt es nur über Kurskarten
+}
+const hasSellable = p => !p.fast && (p.assets.length>0 || Object.keys(p.stocks).length>0 || etfValue(p)>0);
+let sellBack = null;
+function sellDialog(back){
+  const p = P(); sellBack = back || null;
+  const yld = (cf, net) => net>0 && cf>0 ? ` · dieses Geld verdient aktuell ${pctN(cf*12/net)} p.a.` : "";
+  const row = (title, sub, btn, onclick) => `<div class="sellrow"><span><b>${title}</b><br><span class="hint">${sub}</span></span><button class="sm red" onclick="${onclick}">${btn}</button></div>`;
+  let rows = p.assets.map(a=>{
+    const price = quickPrice(a), s = saleNet(p,a,price);
+    return row(a.name, `Verkaufspreis ${eur(price)}${a.mortgage?` − Darlehen ${eur(a.mortgage)}`:""}${s.cost?` − Makler ${eur(s.cost)}`:""}${s.tax?` − Steuer ${eur(s.tax)}`:""}<br>Du verlierst ${eur(a.cf)}/Monat Cashflow${yld(a.cf, s.net)}`,
+      s.net>=0 ? `Verkaufen<br>+${eur(s.net)}` : `Verkaufen<br>zuzahlen ${eur(-s.net)}`, `quickSell('${a.id}')`);
+  }).join("");
+  rows += Object.keys(p.stocks).map(t=>{ const s = p.stocks[t], v = stockQuick(p,t);
+    return row(`${s.qty.toLocaleString("de-DE")} × ${t}`, `Einstand ${eur(s.cost)} · Sofortverkauf ohne Kurskarte`, `Verkaufen<br>+${eur(v)}`, `quickSellStock('${t}')`); }).join("");
+  if(etfValue(p)>0){ const v = etfValue(p);
+    rows += row("ETF-Depot", `Wert ${eur(v)}, eingezahlt ${eur(Math.round(etfOf(p).invested))}${XP()?" · Steuer auf den Gewinn":""}`, `Alles<br>+${eur(v)}`, "quickSellEtf()")
+          + (v>5000 ? row("ETF-Teilverkauf", "Nur einen Teil entnehmen, der Rest bleibt investiert", "5.000 €<br>entnehmen", "quickSellEtf(5000)") : ""); }
+  modal({title:"Vermögen verkaufen", icon:"💱", color:"#00838f",
+    body:`<p>Bargeld aktuell: <b>${eur(p.cash)}</b></p>${rows || '<p class="hint">Du hast nichts mehr zu verkaufen.</p>'}
+      ${coachBox("Ein Sofortverkauf kostet Geld. Er lohnt sich, wenn das neue Geschäft deutlich mehr bringt als das, was du dafür hergibst – vergleiche die Rendite, die das gebundene Geld heute verdient, mit der des neuen Angebots.")}
+      ${XP()?`<p class="hint">Im Experten-Modus fallen Makler und ggf. Steuern an; die Kaufnebenkosten bekommst du nicht zurück.</p>`:""}`,
+    buttons:[{t: sellBack ? "Zurück zum Angebot" : "Fertig", cls:"gold", fn:()=>{ const b = sellBack; sellBack = null; if(b) b(); else { checkAll(); render(); } }}]});
+}
+function afterQuickSell(){ renderSheet(); save(); sellDialog(sellBack); }
+function quickSell(id){ const p = P(), a = p.assets.find(x=>x.id===id); if(!a) return; doSellAsset(p, a, quickPrice(a)); afterQuickSell(); }
+function quickSellStock(t){
+  const p = P(), s = p.stocks[t]; if(!s) return;
+  const v = stockQuick(p,t); st(p).stockGain += v - s.cost; p.cash += v; delete p.stocks[t];
+  log(`📊 ${nm(p)} verkauft ${s.qty.toLocaleString("de-DE")} × ${t} sofort für ${eur(v)}.`); afterQuickSell();
+}
+function quickSellEtf(amt){
+  const p = P(), v = etfValue(p); if(v<=0) return;
+  const x = Math.min(amt||v, v), tax = etfSell(p, x); if(etfValue(p)<=0) etfOf(p).withdraw = false;
+  log(`📈 ${nm(p)} verkauft ETF-Anteile für ${eur(x)}${tax?` (${eur(tax)} Steuer)`:""}.`); afterQuickSell();
+}
+// Knopf für Kaufdialoge: erst verkaufen, dann zurück zum selben Angebot
+const sellButton = (p, back) => hasSellable(p) ? [{t:"💱 Erst verkaufen", cls:"sec", fn:()=>sellDialog(back)}] : [];
 
 // ---------- Auktion: abgelehnte Geschäfte versteigern ----------
 const eligible = (q, seller) => q!==seller && !q.bankrupt && !q.fast && !q.free;
@@ -1779,6 +1826,8 @@ function rules(){
   <p>🌦️ <b>Konjunkturzyklus:</b> Aufschwung → Boom → Abschwung → Rezession. Die Phase bestimmt gemeinsam Börsentrend, Immobilienpreise, Zinsrichtung, Inflation, Leerstand, Pleiten und das Jobrisiko.</p>
   <h3>📈 ETF-Sparplan</h3>
   <p>Im Finanzbogen kannst du in einen breit gestreuten <b>Welt-ETF</b> investieren: per <b>Sparrate</b> an jedem Zahltag oder als Einmalkauf. Der Kurs steigt im Schnitt um rund 7 % pro Spieljahr (≈ 20 Runden), schwankt aber deutlich; Börsencrashs und Rallys kommen über das Markt-Feld. ETFs bringen keinen laufenden Cashflow – mit dem <b>4-%-Entnahmeplan</b> entnimmst du jedes Jahr 4 % des Depotwerts, und das zählt als passives Einkommen. Im Experten-Modus fällt beim Verkauf Abgeltungsteuer an (vereinfacht 17,5 % auf den Gewinn). Beim Wechsel auf die Freiheitsbahn wird das Depot zu Startkapital.</p>
+  <h3>💱 Vermögen verkaufen</h3>
+  <p>Während deines Zugs kannst du Vermögenswerte jederzeit verkaufen – im Finanzbogen oder direkt im Kaufdialog über „Erst verkaufen“, um ein neues Geschäft zu bezahlen. Ein Sofortverkauf bringt weniger als ein Käuferangebot auf dem Markt-Feld: Immobilien 95 %, Gewerbe 90 %, Kleinunternehmen 80 %, Anleihen 98 % (im Experten-Modus vom Marktwert, abzüglich Makler und Steuer). Aktien bringen ohne Kurskarte höchstens den Einstand minus 10 %; ETF-Anteile gehen zum aktuellen Kurs.</p>
   <h3>🔨 Auktionen &amp; 🤝 Handel</h3>
   <p><b>Auktion:</b> Wer ein Geschäft nicht will, kann es versteigern (Computer tun das automatisch). Der Höchstbietende übernimmt es zu den Kartenbedingungen und zahlt sein Gebot an den Verkäufer.</p>
   <p><b>Handel:</b> Im Finanzbogen kannst du während deines Zugs Vermögenswerte mit Mitspielern tauschen – gegen Bargeld, der Käufer übernimmt das Darlehen. Computer nennen dir bei Ablehnung ihre Preisvorstellung.</p>

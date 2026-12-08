@@ -1,7 +1,7 @@
 // Geldfluss – Service Worker: macht das Spiel offline spielbar.
 // © 2026 Marcus Rapsch. Alle Rechte vorbehalten.
 // Bei jeder Spieländerung VERSION erhöhen, damit Geräte die neue Fassung laden.
-const VERSION = "geldfluss-v7";
+const VERSION = "geldfluss-v8";
 const FILES = ["./", "./index.html", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 
