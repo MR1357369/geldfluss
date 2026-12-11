@@ -105,6 +105,10 @@ table.results td{padding:7px 4px;vertical-align:top}
 ul.rep{margin:4px 0 8px;padding-left:18px;font-size:14px} ul.rep li{margin:4px 0}
 .facts + .facts{margin-top:6px}
 .rxbox{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;background:#fbf8f1}
+#timerBox{display:flex;gap:6px;align-items:center}
+#timer{font-weight:800;font-variant-numeric:tabular-nums;font-size:17px;white-space:nowrap}
+#timer.low{color:#ffd166}
+@media(max-width:600px){ #timerBox{order:5;width:100%;justify-content:space-between} #timer{flex:1;font-size:20px} }
 .copy{text-align:center;font-size:12px;color:var(--muted);margin:12px 0 0}
 .wdchk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-top:10px;cursor:pointer}
 .wdchk input{width:18px;height:18px;min-height:0;margin-top:2px;flex:none}
@@ -174,6 +178,7 @@ header{padding-top:calc(10px + env(safe-area-inset-top));padding-left:calc(16px 
   <h1>Spiel dich <span>frei</span></h1>
   <div class="hint" style="color:#cfe0d6">Mach deine Fehler mit Spielgeld</div>
   <div class="sp"></div>
+  <div id="timerBox" class="hidden"><span id="timer"></span><button class="sec sm" id="btnPause" title="Pause">⏸</button><button class="sec sm" id="btnFinish">Auswerten</button></div>
   <button class="gold sm hidden" id="btnInstall">📲 Installieren</button>
   <button class="sec sm" id="btnRules">Regeln</button>
   <button class="sec sm" id="btnNew">Neues Spiel</button>
@@ -325,8 +330,54 @@ function exExtras(p){
   };
 }
 const netPassive = p => { const x = exExtras(p); return passive(p) - x.tax - x.res - x.ins; };
-function smallDeal(){ const c = smallDealBase(); return XP() ? expertize(c) : c; }
-function bigDeal(){ const c = bigDealBase(); return XP() ? expertize(c) : c; }
+// ---------- Schulstunden-Modus: Zeitlimit und Turbo-Regeln ----------
+const LESSON = {cfBoost:3, payBoost:2, bonus:3000};
+let S_LESSON = false;   // beim Anlegen der Spieler gesetzt
+function turbo(c){ if(S && S.lesson && c.kind==="asset" && c.cf>0) c.cf *= LESSON.cfBoost; return c; }
+const mmss = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+function updateTimer(){
+  const on = !!(S && S.lesson && !$("#game").classList.contains("hidden"));
+  $("#timerBox").classList.toggle("hidden", !on);
+  if(!on) return;
+  $("#timer").textContent = S.over ? "Ende" : S.left>0 ? "⏱ "+mmss(S.left) : "⏱ Letzte Runde";
+  $("#timer").classList.toggle("low", !S.over && S.left<=180);
+  $("#btnPause").classList.toggle("hidden", S.over); $("#btnFinish").classList.toggle("hidden", S.over);
+}
+function clockTick(){
+  if(!S || !S.lesson || S.over || S.paused || document.hidden || $("#game").classList.contains("hidden")) return;
+  if(S.left>0){
+    S.left--; if(S.left%10===0) save();
+    if(S.left===0){ log("⏱ Die Zeit ist um – die laufende Runde wird noch zu Ende gespielt.");
+      queueModal({title:"Die Zeit ist um!", icon:"⏱", color:"#c62828", body:"<p>Die laufende Runde wird noch zu Ende gespielt, damit alle gleich oft dran waren. Danach folgt die Auswertung.</p>", buttons:[{t:"Weiter", cls:"gold"}]}); }
+  }
+  updateTimer();
+}
+function pauseGame(){
+  if(!S || $("#modalRoot").innerHTML) return;
+  S.paused = true; save();
+  modal({title:"Pause", icon:"⏸", body:`<p>Die Spielzeit ist angehalten. Noch <b>${mmss(Math.max(0,S.left))}</b> Minuten.</p>`, buttons:[{t:"Weiterspielen", cls:"gold", fn:()=>{ S.paused = false; save(); }}]});
+}
+function endLesson(){
+  S.over = true; S.paused = false; clearTimeout(aiTimer); log("🏁 Spielzeit beendet.");
+  closeModal(); mq.length = 0; render(); showResults();
+}
+function finishAsk(){
+  if(!S || $("#modalRoot").innerHTML) return;
+  modal({title:"Jetzt auswerten?", icon:"🏁", body:"<p>Das Spiel wird sofort beendet und ausgewertet.</p>", buttons:[{t:"Weiterspielen", cls:"sec"},{t:"Auswerten", cls:"gold", fn:endLesson}]});
+}
+function lessonDebrief(){
+  if(!S.lesson) return "";
+  const q = ["Welche Anlage hat dir am meisten Cashflow gebracht – und warum?",
+    "Wann hat dich eine Ausgabe oder ein Kredit zurückgeworfen?",
+    "Was ist der Unterschied zwischen Vermögenswert und Verbindlichkeit? Nenne je ein Beispiel aus deinem Spiel.",
+    "Warum macht ein hohes Gehalt allein noch nicht frei?",
+    "Was würdest du beim nächsten Mal anders machen?",
+    "Was ist im echten Leben schwieriger als im Spiel?"];
+  return `<h3>💬 Gesprächsfragen für die Klasse</h3><ol class="rep">${q.map(x=>`<li>${x}</li>`).join("")}</ol>
+    <div class="rc">💡 <b>Wichtig für die Einordnung:</b> Im Schulstunden-Modus sind die Erträge verdreifacht, die Zahltage verdoppelt und das Startgeld erhöht, damit in einer Stunde etwas passiert. In Wirklichkeit dauert Vermögensaufbau viele Jahre.</div>`;
+}
+function smallDeal(){ const c = smallDealBase(); return XP() ? expertize(c) : turbo(c); }
+function bigDeal(){ const c = bigDealBase(); return XP() ? expertize(c) : turbo(c); }
 function marketCard(){
   if(Math.random()<0.07){   // Börsenereignisse für den ETF-Weltindex
     const d = pick([-0.3,-0.2,-0.12,0.1,0.15,0.2]);
@@ -671,7 +722,7 @@ const mq = [];    // Warteschlange für Dialoge
 
 function newPlayer(name, pi, color, dream, ai){
   const p = PROFS[pi];
-  return {name, prof:pi, color, dream, ai, cash:p.savings, children:0, loan:0, pos:0, skip:0, charity:0, free:false, bankrupt:false, fast:null,
+  return {name, prof:pi, color, dream, ai, cash: S_LESSON ? p.savings*3 + LESSON.bonus : p.savings, children:0, loan:0, pos:0, skip:0, charity:0, free:false, bankrupt:false, fast:null,
     debts:{wohnen:{pay:p.wohnen[0],debt:p.wohnen[1]}, auto:{pay:p.auto[0],debt:p.auto[1]}, karte:{pay:p.karte[0],debt:p.karte[1]}, studium:{pay:p.studium[0],debt:p.studium[1]}},
     assets:[], stocks:{}, reserve:0, insured:false, infl:1, salF:1, hist:[], st:null,
     months:0, unemp:0, sick:0, bu:false, buIns:false, edu:0,
@@ -905,7 +956,7 @@ function pay(p, amount, why){
 // ---------- Setup ----------
 function renderSetup(){
   clearTimeout(aiTimer);
-  $("#game").classList.add("hidden"); $("#mnav").classList.add("hidden");
+  $("#game").classList.add("hidden"); $("#mnav").classList.add("hidden"); $("#timerBox").classList.add("hidden");
   const saved = store.get(SAVE_KEY);
   let rows = "";
   const defName = ["Spieler 1","Computer","",""], defAi = [false,true,false,false];
@@ -937,6 +988,14 @@ function renderSetup(){
       <label class="wdchk"><input type="checkbox" id="rxCycle" checked><span><b>Konjunkturzyklus</b><br><span class="hint">Aufschwung, Boom, Abschwung, Rezession – steuern Zinsen, Inflation, Börse, Immobilienpreise und Jobs gemeinsam</span></span></label>
     </div>
     <label class="aichk" style="margin-top:12px;font-size:15px;white-space:normal"><input type="checkbox" id="coach" checked> 🧭 Coach-Tipps anzeigen <span class="hint">(erklärt, ob sich ein Angebot lohnt und was als Nächstes sinnvoll ist)</span></label>
+    <h3>⏱ Spieldauer</h3>
+    <select id="dur" style="width:100%">
+      <option value="0">Ohne Zeitlimit</option>
+      <option value="30">Schulstunde (45 Min): 30 Minuten spielen + Auswertung</option>
+      <option value="70">Doppelstunde (90 Min): 70 Minuten spielen + Auswertung</option>
+    </select>
+    <p class="hint hidden" id="durHint" style="margin:4px 0 0">Turbo-Regeln: Erträge ×3, Zahltage doppelt, mehr Startgeld. Normale Schwierigkeit, Sieg beim Ausbruch aus dem Hamsterrad. Nach Ablauf der Zeit gibt es Rangliste, Rückblick und Gesprächsfragen. Empfehlung: Gruppen mit 2–4 Personen je Gerät.</p>
+    <div id="freeOpts">
     <h3>Spielmodus</h3>
     <select id="mode" style="width:100%">
       <option value="2">Komplett: Hamsterrad ➜ Freiheitsbahn ➜ Traum erfüllen</option>
@@ -954,6 +1013,7 @@ function renderSetup(){
     <p class="hint" style="margin:14px 0 0;text-align:right">📲 <a href="#" onclick="installHelp();return false">Als App installieren</a> – im Vollbild und offline spielen</p></div>
     <p class="copy">© 2026 Marcus Rapsch · Spiel dich frei – Raus aus dem Hamsterrad · Alle Rechte vorbehalten.</p>`;
   $("#btnStart").onclick = startGame;
+  $("#dur").onchange = ()=>{ const on = +$("#dur").value>0; $("#durHint").classList.toggle("hidden", !on); document.querySelectorAll("#mode, #goal").forEach(x=>{ x.disabled = on; if(on) x.value="1"; }); const d=$("#diff"); d.disabled = on; if(on){ d.value="n"; d.onchange(); } };
   const dh = ()=>{ $("#diffHint").textContent = $("#diff").value==="x"
     ? "Für Fortgeschrittene: realistische Renditen, 10 % Kaufnebenkosten, Steuern auf Erträge, Instandhaltungsrücklage, Leerstand & Reparaturen, Zinsbindung mit Zinsänderungen, Inflation und echte Totalverluste. Dauert deutlich länger."
     : "Einsteiger: großzügige Renditen, keine Steuern und Nebenkosten – zeigt das Prinzip in kurzer Zeit."; };
@@ -975,7 +1035,9 @@ function startGame(){
     const n = $("#pn"+i).value.trim(); if(!n) continue;
     let pi = +$("#pp"+i).value; if(pi<0) pi = rnd(0,PROFS.length-1);
     let di = +$("#pd"+i).value; if(di<0) di = rnd(0,DREAMS.length-1);
+    S_LESSON = +$("#dur").value > 0;
     players.push(newPlayer(n, pi, COLORS[i], di, $("#pa"+i).checked));
+    S_LESSON = false;
   }
   if(!players.length){ modal({title:"Keine Spieler", body:"<p>Bitte mindestens einen Namen eingeben.</p>", buttons:[{t:"OK"}]}); return; }
   S = {players, cur:0, goal:+$("#goal").value, mode:+$("#mode").value, phase:"roll", dice:[0], log:[], round:1, over:false,
@@ -983,12 +1045,14 @@ function startGame(){
   players.forEach(p=>log(`${nm(p)} startet als ${PROFS[p.prof].n} mit ${eur(p.cash)} – Traum: ${dreamOf(p).i} ${dreamOf(p).n}.`));
   if(S.expert) log(`🎓 Experten-Modus: Marktzins ${pct(S.rate)}, Kaufnebenkosten 10 %, Steuern, Leerstand, Inflation & Co. sind aktiv.`);
   S.coach = $("#coach").checked; etfS();
+  const mins = +$("#dur").value;
+  if(mins>0){ S.lesson = mins; S.left = mins*60; S.paused = false; log(`⏱ Schulstunden-Modus: ${mins} Minuten – Erträge ×${LESSON.cfBoost}, Zahltage doppelt.`); }
   S.rx = S.expert ? {debt:$("#rxDebt").checked, life:$("#rxLife").checked, bank:$("#rxBank").checked, cycle:$("#rxCycle").checked} : {};
   if(Object.values(S.rx).some(Boolean)) log(`🔬 Realismus 2.0 aktiv: ${[S.rx.debt&&"Tilgung & Vermögen", S.rx.life&&"Lebenszeit & Karriere", S.rx.bank&&"Haushaltsrechnung", S.rx.cycle&&"Konjunkturzyklus"].filter(Boolean).join(", ")}.`);
   recordHist();
   view = 0; showGame();
 }
-function showGame(){ $("#setup").classList.add("hidden"); $("#game").classList.remove("hidden"); $("#mnav").classList.remove("hidden"); setView("board"); render(); }
+function showGame(){ $("#setup").classList.add("hidden"); $("#game").classList.remove("hidden"); $("#mnav").classList.remove("hidden"); if(S.lesson) S.paused = false; setView("board"); render(); }
 function setView(v){
   $("#game").dataset.mv = v;
   document.querySelectorAll("#mnav button").forEach(b=>b.classList.toggle("act", b.dataset.v===v));
@@ -999,7 +1063,7 @@ document.querySelectorAll("#mnav button").forEach(b=>b.onclick=()=>{ if(b.datase
 // ---------- Rendering ----------
 function render(){
   save();
-  renderBoard(); renderSheet();
+  renderBoard(); renderSheet(); updateTimer();
   $("#log").innerHTML = S.log.map(l=>`<div>${l}</div>`).join("");
   scheduleAI();
 }
@@ -1216,7 +1280,7 @@ function roll(n){
 function payday(p){
   const cf = cashflow(p);
   st(p).interest += loanPay(p);
-  if(cf>=0){ p.cash += cf; log(`💶 Zahltag für ${nm(p)}: +${eur(cf)}.`); }
+  if(cf>=0){ const got = cf*(S.lesson?LESSON.payBoost:1); p.cash += got; log(`💶 Zahltag für ${nm(p)}: +${eur(got)}${S.lesson?" (doppelt)":""}.`); }
   else if(p.cash >= -cf){ p.cash += cf; log(`⚠️ Zahltag für ${nm(p)}: ${eur(cf)} (negativer Cashflow).`); }
   else if(XP() && p.loan + Math.ceil((-cf-p.cash)/1000)*1000 <= Math.max(loanCap(p), PROFS[p.prof].salary*3)){
     pay(p, -cf, "Dispo zur Überbrückung"); log(`⚠️ Zahltag für ${nm(p)}: ${eur(cf)} – per Dispo überbrückt.`);
@@ -1248,7 +1312,7 @@ function info(p, f, title, body, btn="Weiter"){
 }
 function resolveField(p){
   const t = BOARD[p.pos], f = FT[t];
-  if(t==="zahltag"){ const cf = cashflow(p); payday(p); return info(p, f, "Zahltag", `<p>Dein monatlicher Cashflow von <b>${eur(cf)}</b> wird verbucht.</p>${XP()?takeReport():""}`); }
+  if(t==="zahltag"){ const cf = cashflow(p); payday(p); return info(p, f, "Zahltag", `<p>Dein monatlicher Cashflow von <b>${eur(cf)}</b> wird verbucht${S.lesson&&cf>0?` – im Schulstunden-Modus doppelt: <b>${eur(cf*LESSON.payBoost)}</b>`:""}.</p>${XP()?takeReport():""}`); }
   if(t==="chance"){
     if(p.ai) return showDeal(p.cash>=(XP()?80000:40000) ? bigDeal() : smallDeal());
     return modal({title:"Gelegenheit", icon:f.i, color:f.c,
@@ -1286,9 +1350,9 @@ function resolveField(p){
       return info(p, f, "Kündigung", `<p>Dein Arbeitgeber baut Stellen ab. Statt Gehalt bekommst du <b>${p.unemp} Monate Arbeitslosengeld</b> – rund <b>60 % deines Nettolohns</b> (${eur(base(p).salary)}/Monat). Eine Runde setzt du für Bewerbungen aus.</p>
         <div class="rc">💡 <b>Realitäts-Check:</b> In Deutschland gibt es ALG I meist 12 Monate lang. Wer ein Polster von 3–6 Monatsausgaben hat, übersteht so eine Phase ohne Schulden.</div>`, "Mist");
     }
-    const e = expenses(p); pay(p, e, "Kündigung"); p.skip = 2;
-    log(`📦 ${nm(p)} verliert den Job: zahlt ${eur(e)} und setzt 2 Runden aus.`);
-    return info(p, f, "Kündigung", `<p>Dein Arbeitgeber baut Stellen ab. Du zahlst eine Monatsausgabe von <b>${eur(e)}</b> und setzt <b>2 Runden</b> aus.</p>`, "Mist");
+    const e = expenses(p); pay(p, e, "Kündigung"); p.skip = S.lesson ? 1 : 2;
+    log(`📦 ${nm(p)} verliert den Job: zahlt ${eur(e)} und setzt ${p.skip} Runde(n) aus.`);
+    return info(p, f, "Kündigung", `<p>Dein Arbeitgeber baut Stellen ab. Du zahlst eine Monatsausgabe von <b>${eur(e)}</b> und setzt <b>${p.skip} Runde${p.skip>1?"n":""}</b> aus.</p>`, "Mist");
   }
 }
 
@@ -1742,7 +1806,7 @@ function resultsModal(){
   }).join("");
   const reviews = S.players.filter(p=>!p.ai).map(reviewHTML).join("");
   return {title:"Endergebnis", icon:"🏁", color:"#0f3d2e",
-    body:`<table class="results">${rows}</table><p class="hint" style="margin-top:10px">Gespielt: ${S.round} Runden.</p>${reviews?`<h3>📊 Rückblick</h3>${reviews}`:""}`,
+    body:`<table class="results">${rows}</table><p class="hint" style="margin-top:10px">Gespielt: ${S.round} Runden.</p>${lessonDebrief()}${reviews?`<h3>📊 Rückblick</h3>${reviews}`:""}`,
     buttons:[{t:"Schließen", cls:"sec"},{t:"Neues Spiel", cls:"gold", fn:resetGame}]};
 }
 // Persönlicher Rückblick: beste/schlechteste Entscheidungen und Lektionen
@@ -1783,7 +1847,7 @@ function endTurn(){
   const n = S.players.length;
   let i = S.cur;
   for(let guard=0; guard<n*4; guard++){
-    i = (i+1)%n; if(i===0){ S.round++; roundTick(); etfTick(); recordHist(); if(XP() && S.round % EX.inflEvery === 0) inflation(); }
+    i = (i+1)%n; if(i===0){ if(S.lesson && S.left<=0) return endLesson(); S.round++; roundTick(); etfTick(); recordHist(); if(XP() && S.round % EX.inflEvery === 0) inflation(); }
     const q = S.players[i];
     if(q.free||q.bankrupt) continue;
     if(q.skip>0){ q.skip--; log(`⏸️ ${nm(q)} setzt aus (noch ${q.skip}).`); continue; }
@@ -1826,6 +1890,8 @@ function rules(){
   <p>🌦️ <b>Konjunkturzyklus:</b> Aufschwung → Boom → Abschwung → Rezession. Die Phase bestimmt gemeinsam Börsentrend, Immobilienpreise, Zinsrichtung, Inflation, Leerstand, Pleiten und das Jobrisiko.</p>
   <h3>📈 ETF-Sparplan</h3>
   <p>Im Finanzbogen kannst du in einen breit gestreuten <b>Welt-ETF</b> investieren: per <b>Sparrate</b> an jedem Zahltag oder als Einmalkauf. Der Kurs steigt im Schnitt um rund 7 % pro Spieljahr (≈ 20 Runden), schwankt aber deutlich; Börsencrashs und Rallys kommen über das Markt-Feld. ETFs bringen keinen laufenden Cashflow – mit dem <b>4-%-Entnahmeplan</b> entnimmst du jedes Jahr 4 % des Depotwerts, und das zählt als passives Einkommen. Im Experten-Modus fällt beim Verkauf Abgeltungsteuer an (vereinfacht 17,5 % auf den Gewinn). Beim Wechsel auf die Freiheitsbahn wird das Depot zu Startkapital.</p>
+  <h3>⏱ Schulstunden-Modus</h3>
+  <p>Spielen mit Zeitlimit (30 oder 70 Minuten). <b>Turbo-Regeln:</b> Erträge ×${LESSON.cfBoost}, Zahltage doppelt, mehr Startgeld, Kündigung nur 1 Runde Pause. Läuft die Zeit ab, wird die Runde noch zu Ende gespielt, damit alle gleich oft dran waren. Dann gibt es Rangliste (Ausbruch oder Fortschritt zum Ziel), persönlichen Rückblick und Gesprächsfragen. Mit ⏸ lässt sich die Zeit anhalten, mit „Auswerten“ vorzeitig beenden.</p>
   <h3>💱 Vermögen verkaufen</h3>
   <p>Während deines Zugs kannst du Vermögenswerte jederzeit verkaufen – im Finanzbogen oder direkt im Kaufdialog über „Erst verkaufen“, um ein neues Geschäft zu bezahlen. Ein Sofortverkauf bringt weniger als ein Käuferangebot auf dem Markt-Feld: Immobilien 95 %, Gewerbe 90 %, Kleinunternehmen 80 %, Anleihen 98 % (im Experten-Modus vom Marktwert, abzüglich Makler und Steuer). Aktien bringen ohne Kurskarte höchstens den Einstand minus 10 %; ETF-Anteile gehen zum aktuellen Kurs.</p>
   <h3>🔨 Auktionen &amp; 🤝 Handel</h3>
@@ -1870,6 +1936,8 @@ function installHelp(){
 }
 $("#btnInstall").onclick = installHelp;
 if(isIOS && !isStandalone() && location.protocol==="https:") $("#btnInstall").classList.remove("hidden");
+$("#btnPause").onclick = pauseGame; $("#btnFinish").onclick = finishAsk;
+setInterval(clockTick, 1000);
 renderSetup();
 </script>
 </body>
