@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Geldfluss · © 2026 Marcus Rapsch. Alle Rechte vorbehalten. -->
+  <!-- Spiel dich frei · © 2026 Marcus Rapsch. Alle Rechte vorbehalten. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#145a43"/>
@@ -11,7 +11,7 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#bg)"/>
-  <!-- Kreislauf-Pfeil (Geldfluss) -->
+  <!-- Kreislauf-Pfeil (Geldkreislauf) -->
   <path d="M256 92a164 164 0 1 1-148 94" fill="none" stroke="#2e9d6b" stroke-width="30" stroke-linecap="round"/>
   <path d="M74 150l40 52 46-48z" fill="#2e9d6b"/>
   <!-- Münze -->

@@ -7,14 +7,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Geldfluss">
+<meta name="apple-mobile-web-app-title" content="Spiel dich frei">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f3d2e'/%3E%3Ctext x='50' y='70' font-size='60' text-anchor='middle'%3E%F0%9F%92%B6%3C/text%3E%3C/svg%3E">
-<title>Geldfluss – Raus aus dem Hamsterrad</title>
+<title>Spiel dich frei – Raus aus dem Hamsterrad</title>
 <meta name="author" content="Marcus Rapsch">
 <meta name="copyright" content="© 2026 Marcus Rapsch. Alle Rechte vorbehalten.">
-<!-- Geldfluss – Raus aus dem Hamsterrad · © 2026 Marcus Rapsch. Alle Rechte vorbehalten. -->
+<!-- Spiel dich frei – Raus aus dem Hamsterrad · © 2026 Marcus Rapsch. Alle Rechte vorbehalten. -->
 <style>
 :root{
   --bg:#f4f1ea; --panel:#fffdf8; --ink:#1d2a24; --muted:#6b756f; --line:#e3ddd0;
@@ -171,8 +171,8 @@ header{padding-top:calc(10px + env(safe-area-inset-top));padding-left:calc(16px 
 </head>
 <body>
 <header>
-  <h1>Geld<span>fluss</span></h1>
-  <div class="hint" style="color:#cfe0d6">Raus aus dem Hamsterrad – baue passives Einkommen auf</div>
+  <h1>Spiel dich <span>frei</span></h1>
+  <div class="hint" style="color:#cfe0d6">Mach deine Fehler mit Spielgeld</div>
   <div class="sp"></div>
   <button class="gold sm hidden" id="btnInstall">📲 Installieren</button>
   <button class="sec sm" id="btnRules">Regeln</button>
@@ -952,7 +952,7 @@ function renderSetup(){
       <button class="gold" id="btnStart">Spiel starten</button>
     </div>
     <p class="hint" style="margin:14px 0 0;text-align:right">📲 <a href="#" onclick="installHelp();return false">Als App installieren</a> – im Vollbild und offline spielen</p></div>
-    <p class="copy">© 2026 Marcus Rapsch · Geldfluss – Raus aus dem Hamsterrad · Alle Rechte vorbehalten.</p>`;
+    <p class="copy">© 2026 Marcus Rapsch · Spiel dich frei – Raus aus dem Hamsterrad · Alle Rechte vorbehalten.</p>`;
   $("#btnStart").onclick = startGame;
   const dh = ()=>{ $("#diffHint").textContent = $("#diff").value==="x"
     ? "Für Fortgeschrittene: realistische Renditen, 10 % Kaufnebenkosten, Steuern auf Erträge, Instandhaltungsrücklage, Leerstand & Reparaturen, Zinsbindung mit Zinsänderungen, Inflation und echte Totalverluste. Dauert deutlich länger."
@@ -1838,7 +1838,7 @@ function rules(){
   <h3>Computer-Gegner</h3>
   <p>🤖 Computer spielen automatisch: Sie kaufen Geschäfte mit guter Rendite, verkaufen bei guten Angeboten und tilgen teure Schulden. Ist kein Mensch mehr im Rennen, endet das Spiel.</p>
   <p class="hint">Der Spielstand wird automatisch im Browser gespeichert.</p>
-  <p class="copy" style="margin-top:14px">© 2026 Marcus Rapsch · Alle Rechte vorbehalten.<br>Geldfluss ist ein eigenständiges Lernspiel und keine Anlageberatung.</p>`, buttons:[{t:"Los geht's", cls:"gold"}]});
+  <p class="copy" style="margin-top:14px">© 2026 Marcus Rapsch · Alle Rechte vorbehalten.<br>Spiel dich frei ist ein eigenständiges Lernspiel und keine Anlageberatung.</p>`, buttons:[{t:"Los geht's", cls:"gold"}]});
 }
 
 $("#btnRules").onclick = rules;
@@ -1861,7 +1861,7 @@ window.addEventListener("appinstalled", ()=>{ installEvt = null; $("#btnInstall"
 function installHelp(){
   if(installEvt){ installEvt.prompt(); installEvt.userChoice.finally(()=>{ installEvt=null; $("#btnInstall").classList.add("hidden"); }); return; }
   modal({title:"Als App installieren", icon:"📲", body:`
-    <p>So landet Geldfluss als App auf deinem Startbildschirm – im Vollbild und auch <b>ohne Internet</b> spielbar:</p>
+    <p>So landet Spiel dich frei als App auf deinem Startbildschirm – im Vollbild und auch <b>ohne Internet</b> spielbar:</p>
     <div class="facts"><span>📱 iPhone / iPad (Safari)</span><span>Teilen ⬆️ → „Zum Home-Bildschirm“</span>
     <span>🤖 Android (Chrome)</span><span>Menü ⋮ → „App installieren“</span>
     <span>💻 PC (Chrome / Edge)</span><span>Install-Symbol in der Adressleiste</span></div>
